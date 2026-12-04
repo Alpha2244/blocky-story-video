@@ -148,27 +148,93 @@ def _require(cond: bool, ctx: str, problem: str) -> None:
         raise _one_line(ctx, problem)
 
 
+HAIR_STYLES = ["sidePart", "bob", "long", "ponytail", "tufts", "bun", "curly", "spikyTop", "bald", "beanie", "rainHat"]
+TORSO_KINDS = ["plain", "varsity", "stripes", "plaid", "coat"]
+
+
+def _hair_style(v) -> str:
+    t = str(v or "").strip()
+    for h in HAIR_STYLES:
+        if h.lower() == t.lower():
+            return h
+    t = t.lower()
+    for key, style in (("pony", "ponytail"), ("long", "long"), ("bob", "bob"), ("bun", "bun"), ("knot", "bun"),
+                       ("curl", "curly"), ("afro", "curly"), ("spik", "spikyTop"), ("bald", "bald"), ("buzz", "bald"),
+                       ("shav", "bald"), ("rain", "rainHat"), ("beanie", "beanie"), ("hat", "beanie"), ("cap", "beanie"),
+                       ("tuft", "tufts"), ("messy", "tufts")):
+        if key in t:
+            return style
+    return "sidePart"
+
+
+def _color_of(v, default: str) -> str:
+    if isinstance(v, dict):
+        v = v.get("color") or v.get("colour") or v.get("main")
+    return _hex(v, default)
+
+
+def _unit(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1 else None
+
+
+def _clean_character(d: dict) -> dict:
+    """Rebuild a character that matches src/schema/cast.ts exactly (the schema is strict)."""
+    skin = _hex(d.get("skin"), "#e8b894")
+    hair_in = d.get("hair") if isinstance(d.get("hair"), dict) else {"color": d.get("hair")}
+    hair = {"style": _hair_style(hair_in.get("style")), "color": _hex(hair_in.get("color"), "#4a3220")}
+    o = d.get("outfit") if isinstance(d.get("outfit"), dict) else {}
+    tin = o.get("torso", o.get("top", o.get("shirt", o.get("jacket", o.get("body")))))
+    tin = tin if isinstance(tin, dict) else {"color": tin}
+    kind = str(tin.get("kind") or tin.get("type") or tin.get("pattern") or "plain").lower()
+    kind = next((k for k in TORSO_KINDS if k in kind), "plain")
+    c1 = _hex(tin.get("color"), "#3a6ea5")
+    c2 = _hex(tin.get("color2") or tin.get("secondary") or tin.get("stripe"), "#f5f5f5")
+    torso: dict = {"kind": kind, "color": c1}
+    if kind == "varsity":
+        torso["strip"] = _hex(tin.get("strip") or tin.get("color2"), "#f5f5f5")
+        if tin.get("trim"):
+            torso["trim"] = _hex(tin["trim"], "#f5f5f5")
+    elif kind in ("stripes", "plaid"):
+        torso["color2"] = c2
+        bands = tin.get("bands")
+        if kind == "stripes" and isinstance(bands, int) and not isinstance(bands, bool) and 2 <= bands <= 12:
+            torso["bands"] = bands
+    elif kind == "coat":
+        torso["trim"] = _hex(tin.get("trim") or tin.get("color2"), "#f5f5f5")
+    outfit: dict = {"torso": torso}
+    sin = o.get("sleeves", o.get("sleeve"))
+    if sin is not None:
+        sin = sin if isinstance(sin, dict) else {"color": sin}
+        sl = {"color": _hex(sin.get("color"), c1)}
+        if _unit(sin.get("length")) is not None:
+            sl["length"] = _unit(sin["length"])
+        if sin.get("cuff"):
+            sl["cuff"] = _hex(sin["cuff"], "#f5f5f5")
+        outfit["sleeves"] = sl
+    lin = o.get("legs", o.get("pants", o.get("bottom", o.get("trousers", o.get("skirt")))))
+    lin = lin if isinstance(lin, dict) else {"color": lin}
+    legs = {"color": _hex(lin.get("color"), "#2b3a67")}
+    if _unit(lin.get("length")) is not None:
+        legs["length"] = _unit(lin["length"])
+    if lin.get("shoes"):
+        legs["shoes"] = _hex(lin["shoes"], "#141826")
+    outfit["legs"] = legs
+    return {"skin": skin, "hair": hair, "outfit": outfit}
+
+
 def validate_cast(cast) -> dict:
-    out = {}
     if isinstance(cast, list):  # models sometimes return [{id:..}, ...]
         cast = {str(c.get("id") or c.get("name") or f"char{i}"): {k: v for k, v in c.items() if k not in ("id", "name")}
                 for i, c in enumerate(cast) if isinstance(c, dict)}
-    _require(isinstance(cast or {}, dict), "cast", "cast must be an object of character id -> definition")
-    for name, defn in (cast or {}).items():
-        ctx = f"cast.{name}"
-        _require(bool(WORD_RE.match(str(name))), ctx, f"invalid character id '{name}' (must match {WORD_RE.pattern})")
-        _require(isinstance(defn, dict), ctx, "character must be an object")
-        defn["skin"] = _hex(defn.get("skin"), "#e8b894")
-        hair = defn.get("hair")
-        if not isinstance(hair, dict):
-            hair = {"style": "short", "color": hair if isinstance(hair, str) else "#4a3220"}
-            defn["hair"] = hair
-        hair["color"] = _hex(hair.get("color"), "#4a3220")
-        outfit = defn.get("outfit") or {}
-        _require(isinstance(outfit, dict), ctx + ".outfit", "outfit must be an object")
-        _fix_colors(outfit)
-        defn["outfit"] = outfit
-        out[name] = defn
+    _require(isinstance(cast, dict) and cast, "cast", "cast must be an object of character id -> definition")
+    out = {}
+    for name, defn in cast.items():
+        cid = re.sub(r"[^a-zA-Z0-9_]", "", str(name))
+        cid = (cid[0].lower() + cid[1:]) if cid else ""
+        if not re.match(r"^[a-z]", cid):
+            cid = "c" + cid if cid else f"char{len(out)}"
+        _require(isinstance(defn, dict), f"cast.{name}", "character must be an object")
+        out[cid] = _clean_character(defn)
     return out
 
 
@@ -201,6 +267,74 @@ def _int(v, default=None):
     if isinstance(v, str) and v.strip().lstrip("-").isdigit():
         return int(v.strip())
     return default
+
+
+ACTOR_KEYS = {"character", "pos", "yaw", "clips", "faces", "path", "talk", "look", "blink", "contactShadow", "prop", "propColor", "to"}
+SHOT_KEYS = {"id", "frames", "cue", "cueSound", "set", "setParams", "look", "actors", "camera", "shadow", "vfx", "crowds",
+             "lookOverrides", "motionBlur", "startAt", "sound"}
+
+
+def _pick(d: dict, keys) -> dict:
+    return {k: d[k] for k in keys if k in d}
+
+
+def _strict_shot(shot: dict) -> None:
+    """Drop every key the strict shot schema (src/schema/shots.ts) would reject."""
+    for k in [k for k in shot if k not in SHOT_KEYS]:
+        del shot[k]
+    for k in ("setParams", "lookOverrides"):
+        if k in shot and not isinstance(shot[k], dict):
+            del shot[k]
+    if "startAt" in shot and not isinstance(shot["startAt"], (int, float)):
+        del shot["startAt"]
+    mb = shot.get("motionBlur")
+    if mb is not None and mb not in ("auto", "off") and not (isinstance(mb, list) and all(isinstance(r, list) and len(r) == 2 for r in mb)):
+        del shot["motionBlur"]
+    for a in shot["actors"]:
+        for k in [k for k in a if k not in ACTOR_KEYS]:
+            del a[k]
+        a["clips"] = [_pick(c, ("clip", "at", "word")) for c in a["clips"]]
+        a["faces"] = [_pick(f, ("f", "word", "v")) for f in a["faces"]]
+        a["path"] = [_pick(k, ("f", "u", "word", "pos")) for k in a.get("path", [])] if a.get("path") else None
+        if a["path"] is None:
+            del a["path"]
+        if "yaw" in a and not isinstance(a["yaw"], (int, float)):
+            del a["yaw"]
+        if "look" in a and _vec(a["look"], 2, []) == []:
+            del a["look"]
+        if "blink" in a and not isinstance(a["blink"], bool):
+            del a["blink"]
+        if "contactShadow" in a and _unit(a["contactShadow"]) is None:
+            del a["contactShadow"]
+        if a.get("prop") != "spear":
+            a.pop("prop", None)
+        if "propColor" in a and not isinstance(a["propColor"], str):
+            del a["propColor"]
+    cam = shot["camera"]
+    shot["camera"] = {"keys": [_pick(k, ("u", "f", "pos", "target", "ease")) for k in cam["keys"]]}
+    if isinstance(cam.get("fov"), (int, float)):
+        shot["camera"]["fov"] = min(100.0, max(10.0, float(cam["fov"])))
+    if isinstance(cam.get("roll"), (int, float)):
+        shot["camera"]["roll"] = float(cam["roll"])
+    for k in shot["camera"]["keys"]:
+        if "ease" in k and not isinstance(k["ease"], str):
+            del k["ease"]
+    if "shadow" in shot:
+        sh = shot["shadow"]
+        if isinstance(sh, dict) and _vec(sh.get("focus"), 3, []) and isinstance(sh.get("extent"), (int, float)) and sh["extent"] > 0:
+            shot["shadow"] = {"focus": _vec(sh["focus"], 3, [0, 0, 0]), "extent": float(sh["extent"])}
+        else:
+            del shot["shadow"]
+    if shot.get("crowds"):
+        good = []
+        for c in shot["crowds"]:
+            cnt, area = _int(c.get("count")), _vec(c.get("area"), 4, [])
+            if cnt and 1 <= cnt <= 2000 and area:
+                good.append({"palette": c["palette"], "count": cnt, "area": area})
+        if good:
+            shot["crowds"] = good
+        else:
+            del shot["crowds"]
 
 
 def validate_story(story, cast: dict) -> dict:
@@ -331,6 +465,8 @@ def validate_story(story, cast: dict) -> dict:
         if shot.get("sound") not in (None, "hit", "whoosh"):
             shot.pop("sound", None)
 
+    for shot in shots:
+        _strict_shot(shot)
     for msg in changes[:40]:
         print(f"[sanitize] {msg}", flush=True)
     return story
