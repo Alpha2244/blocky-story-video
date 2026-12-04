@@ -176,85 +176,207 @@ def _fix_face(v: str, ctx: str) -> str:
     return _map_name(str(v), FACES, FACE_ALIASES, "expression", ctx)
 
 
-def validate_story(story: dict, cast: dict) -> dict:
-    _require(isinstance(story, dict), "story", "story.json must be an object")
+def _num(v, default: float) -> float:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
+
+
+def _vec(v, n: int, default: list) -> list:
+    if isinstance(v, (list, tuple)) and len(v) >= n and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v[:n]):
+        return [float(x) for x in v[:n]]
+    return list(default)
+
+
+def _soft_name(value, valid: list, aliases: dict, fallback: str) -> str:
+    try:
+        return _map_name(str(value), valid, aliases, "name", "")
+    except ValidationIssue:
+        return fallback if fallback in valid else valid[0]
+
+
+def _int(v, default=None):
+    if isinstance(v, bool):
+        return default
+    if isinstance(v, (int, float)) and v == v:
+        return int(v)
+    if isinstance(v, str) and v.strip().lstrip("-").isdigit():
+        return int(v.strip())
+    return default
+
+
+def validate_story(story, cast: dict) -> dict:
+    """Repair, never reject, anything the model got slightly wrong. Only an unusable story raises."""
+    _require(isinstance(story, dict), "story", "story must be an object with a shots list")
     shots = story.get("shots")
-    _require(isinstance(shots, list) and shots, "story.shots", "needs at least one shot")
-    if not isinstance(story.get("fps"), int):
-        story["fps"] = 30
-    known = set((cast or {}).keys()) | set(story.get("cast") or {})
+    _require(isinstance(shots, list) and any(isinstance(x, dict) for x in shots), "story.shots", "needs a non-empty list of shot objects")
+    story["shots"] = shots = [x for x in shots if isinstance(x, dict)]
+    story["fps"] = 30
+    story["width"] = _int(story.get("width"), 720) or 720
+    story["height"] = _int(story.get("height"), 960) or 960
+    for key in ("names", "sfx"):
+        if not isinstance(story.get(key), list):
+            story[key] = []
+    known = list((cast or {}).keys())
+    lower = {k.lower(): k for k in known}
     changes: list[str] = []
+    seen_ids: set[str] = set()
 
     for i, shot in enumerate(shots):
-        sid = shot.get("id", f"shot{i + 1}")
-        ctx = f"shot '{sid}'"
-        shot["id"] = re.sub(r"[^a-zA-Z0-9_\-]", "_", str(sid))[:40]
-        frames = shot.get("frames")
-        _require(frames is None or (isinstance(frames, int) and frames > 0), ctx, "frames must be a positive integer")
-        cue = shot.get("cue")
-        cue_sound = shot.get("cueSound")
-        _require(cue is not None or cue_sound is not None or i == 0, ctx, 'needs "cue" (word index) or "cueSound"')
-        _require(cue is None or (isinstance(cue, int) and cue >= 0), ctx, "cue must be a non-negative word index")
-        _require(cue_sound is None or (isinstance(cue_sound, int) and cue_sound >= 0), ctx, "cueSound must be a non-negative soundWord index")
-        shot["set"] = _map_name(str(shot.get("set", "fireStreet")), SETS, SET_ALIASES, "set", ctx)
-        shot["look"] = _map_name(str(shot.get("look", "DAY_SUN")), LOOKS, LOOK_ALIASES, "look", ctx)
-        actors = shot.get("actors") or []
-        _require(isinstance(actors, list), ctx, "actors must be a list")
-        for a in actors:
-            actx = f"{ctx} actor '{a.get('character')}'"
-            if known and a.get("character") not in known:
-                # try a case-insensitive match before rejecting
-                match = next((k for k in known if k.lower() == str(a["character"]).lower()), None)
-                if not match:
-                    raise _one_line(actx, f"not in cast.json (known: {', '.join(sorted(known)[:8])})")
-                changes.append(f"{actx}: '{a['character']}' -> '{match}'")
-                a["character"] = match
-            for clip_entry in a.get("clips") or []:
-                cctx = f"{actx} clip"
-                fixed = _map_name(str(clip_entry.get("clip", "rest")), CLIPS, CLIP_ALIASES, "clip", cctx)
-                if fixed != clip_entry.get("clip"):
-                    changes.append(f"{cctx}: '{clip_entry.get('clip')}' -> '{fixed}'")
-                clip_entry["clip"] = fixed
-                at, word = clip_entry.get("at"), clip_entry.get("word")
-                _require(at is not None or word is not None, cctx, 'clip needs "at" (local frames) or "word" (word index)')
-            for face_entry in a.get("faces") or []:
-                fctx = f"{actx} face"
-                fixed = _fix_face(str(face_entry.get("v", "blank")), fctx)
-                if fixed != face_entry.get("v"):
-                    changes.append(f"{fctx}: '{face_entry.get('v')}' -> '{fixed}'")
-                face_entry["v"] = fixed
-                at, word = face_entry.get("f"), face_entry.get("word")
-                _require(at is not None or word is not None, fctx, 'face needs "f" (local frames) or "word" (word index)')
+        sid = re.sub(r"[^a-zA-Z0-9_\-]", "_", str(shot.get("id", f"shot{i + 1}")))[:40] or f"shot{i + 1}"
+        while sid in seen_ids:
+            sid += "_"
+        seen_ids.add(sid)
+        shot["id"] = sid
+        if not (isinstance(shot.get("frames"), int) and shot["frames"] > 0):
+            shot.pop("frames", None)
+        shot["set"] = _soft_name(shot.get("set", "townStreet"), SETS, SET_ALIASES, "townStreet")
+        shot["look"] = _soft_name(shot.get("look", "DAY_SUN"), LOOKS, LOOK_ALIASES, "DAY_SUN")
+        actors_out = []
+        for a in shot.get("actors") or []:
+            if not isinstance(a, dict):
+                continue
+            ch = str(a.get("character", ""))
+            if known and ch not in known:
+                ch = lower.get(ch.lower(), known[0] if len(known) == 1 else "")
+                if not ch:
+                    changes.append(f"shot '{sid}': dropped actor with unknown character {a.get('character')!r}")
+                    continue
+            a["character"] = ch
+            a["pos"] = _vec(a.get("pos"), 2, [0, 0])
+            clips = []
+            for c in a.get("clips") or []:
+                if not isinstance(c, dict):
+                    continue
+                fixed = _soft_name(c.get("clip", "rest"), CLIPS, CLIP_ALIASES, "rest")
+                if fixed != c.get("clip"):
+                    changes.append(f"shot '{sid}' clip {c.get('clip')!r} -> {fixed!r}")
+                c["clip"] = fixed
+                if _int(c.get("at")) is None and _int(c.get("word")) is None:
+                    c["at"] = 0
+                clips.append(c)
+            a["clips"] = clips
+            faces = []
+            for f in a.get("faces") or []:
+                if not isinstance(f, dict):
+                    continue
+                raw = f.get("v", f.get("face", f.get("expression", "neutralTalk")))
+                fixed = _soft_name(raw, FACES, FACE_ALIASES, "neutralTalk")
+                if fixed != raw:
+                    changes.append(f"shot '{sid}' face {raw!r} -> {fixed!r}")
+                f["v"] = fixed
+                for junk in ("face", "expression"):
+                    f.pop(junk, None)
+                if _int(f.get("f")) is None and _int(f.get("word")) is None:
+                    f["f"] = 0
+                faces.append(f)
+            a["faces"] = faces
             talk = a.get("talk")
-            _require(talk is None or isinstance(talk, bool) or (isinstance(talk, list) and len(talk) == 2), actx, 'talk must be true or [firstWord, lastWord]')
+            if not (talk is None or isinstance(talk, bool) or (isinstance(talk, list) and len(talk) == 2 and all(_int(x) is not None for x in talk))):
+                a.pop("talk", None)
+            elif isinstance(talk, list):
+                a["talk"] = [_int(talk[0]), _int(talk[1])]
             to = a.get("to")
-            _require(to is None or (isinstance(to, list) and len(to) == 2), actx, '"to" must be [x, z]')
-            path = a.get("path") or []
-            _require(len(path) >= 1 or not path, actx, "path must not be empty")
-            for k in path:
-                _require("pos" in k and ("f" in k or "u" in k or "word" in k), f"{actx} path key", 'needs "pos" and one of "f"/"u"/"word"')
-        cam = shot.get("camera") or {}
-        keys = cam.get("keys") or []
-        _require(isinstance(keys, list) and keys, f"{ctx} camera", "camera needs at least one key")
-        for k in keys:
-            u, f = k.get("u"), k.get("f")
-            _require(u is not None or f is not None, f"{ctx} camera key", 'needs "u" (0..1) or "f" (local frames)')
+            if to is not None:
+                if isinstance(to, (list, tuple)) and len(to) == 2 and all(isinstance(x, (int, float)) for x in to):
+                    a["to"] = [float(to[0]), float(to[1])]
+                else:
+                    a.pop("to", None)
+            path = []
+            for k in a.get("path") or []:
+                if isinstance(k, dict) and isinstance(k.get("pos"), list) and len(k["pos"]) >= 2 and any(x in k for x in ("f", "u", "word")):
+                    k["pos"] = _vec(k["pos"], 2, [0, 0])
+                    path.append(k)
+            if path:
+                a["path"] = path
+            else:
+                a.pop("path", None)
+            actors_out.append(a)
+        shot["actors"] = actors_out
+        cam = shot.get("camera") if isinstance(shot.get("camera"), dict) else {}
+        keys = []
+        for k in cam.get("keys") or []:
+            if not isinstance(k, dict):
+                continue
+            u, f = k.get("u"), _int(k.get("f"))
+            if not isinstance(u, (int, float)) or isinstance(u, bool):
+                if f is None:
+                    u = 0.0 if not keys else 1.0
+                else:
+                    u = None
+            else:
+                u = min(1.0, max(0.0, float(u)))
+            key = {"pos": _vec(k.get("pos"), 3, [0, 2, 6]), "target": _vec(k.get("target"), 3, [0, 1, 0])}
             if u is not None:
-                _require(isinstance(u, (int, float)) and 0 <= u <= 1, f"{ctx} camera key", '"u" must be between 0 and 1')
-            _require("pos" in k and "target" in k, f"{ctx} camera key", 'needs "pos" and "target"')
-        for vfx_entry in shot.get("vfx") or []:
-            vctx = f"{ctx} vfx"
-            vtype = str(vfx_entry.get("type", ""))
-            if VFX and vtype not in VFX and vtype.lower() in VFX:
-                vfx_entry["type"] = vtype.lower()
-            elif VFX and vtype not in VFX:
-                raise _one_line(vctx, f"unknown vfx type '{vtype}' (valid: {', '.join(VFX)})")
-        for crowd in shot.get("crowds") or []:
-            _require(str(crowd.get("palette", "")) in ("fire", "water"), f"{ctx} crowd", "palette must be 'fire' or 'water'")
+                key["u"] = u
+            else:
+                key["f"] = f
+            keys.append(key)
+        if not keys:
+            keys = [{"u": 0.0, "pos": [0, 2, 6], "target": [0, 1, 0]}, {"u": 1.0, "pos": [0, 2, 5], "target": [0, 1, 0]}]
+        cam["keys"] = keys
+        shot["camera"] = cam
+        vfx = []
+        for v in shot.get("vfx") or []:
+            if isinstance(v, dict) and str(v.get("type", "")).lower() in VFX:
+                v["type"] = str(v["type"]).lower()
+                vfx.append(v)
+        if vfx:
+            shot["vfx"] = vfx
+        else:
+            shot.pop("vfx", None)
+        crowds = [c for c in (shot.get("crowds") or []) if isinstance(c, dict) and str(c.get("palette", "")) in ("fire", "water")]
+        if crowds:
+            shot["crowds"] = crowds
+        else:
+            shot.pop("crowds", None)
+        if shot.get("sound") not in (None, "hit", "whoosh"):
+            shot.pop("sound", None)
 
-    for msg in changes:
+    for msg in changes[:40]:
         print(f"[sanitize] {msg}", flush=True)
     return story
+
+
+def fix_timing(story: dict, nwords: int) -> None:
+    """Clamp every word index into 0..nwords-1 and make shot cues strictly increasing."""
+    top = max(0, nwords - 1)
+    clamp = lambda v: min(top, max(0, int(v)))
+    shots = story["shots"]
+    has_sound_words = bool(story.get("soundWords"))
+    cues = []
+    for i, shot in enumerate(shots):
+        if not has_sound_words:
+            shot.pop("cueSound", None)
+        cues.append(_int(shot.get("cue")))
+        for a in shot.get("actors", []):
+            for c in a.get("clips", []) + a.get("faces", []):
+                if _int(c.get("word")) is not None:
+                    c["word"] = clamp(c["word"])
+            if isinstance(a.get("talk"), list):
+                lo, hi = clamp(a["talk"][0]), clamp(a["talk"][1])
+                a["talk"] = [min(lo, hi), max(lo, hi)]
+            for k in a.get("path", []):
+                if _int(k.get("word")) is not None:
+                    k["word"] = clamp(k["word"])
+    n = len(shots)
+    ok = all(c is not None and 0 <= c <= top for c in cues) and cues[0] == 0 and all(cues[i] < cues[i + 1] for i in range(n - 1))
+    if ok or (all(shot.get("cueSound") is not None for shot in shots) and has_sound_words):
+        return
+    for i, shot in enumerate(shots):
+        shot["cue"] = clamp(round(i * (top + 1) / n)) if top + 1 >= n else clamp(i)
+        shot.pop("cueSound", None)
+
+
+def clamp_to_words(project_dir: str) -> None:
+    """Re-run the timing repair against the real words.json (after voice alignment)."""
+    import os
+
+    wp, sp = os.path.join(project_dir, "words.json"), os.path.join(project_dir, "story.json")
+    data = json.load(open(wp, encoding="utf-8"))
+    words = data["words"] if isinstance(data, dict) else data
+    story = json.load(open(sp, encoding="utf-8"))
+    fix_timing(story, len(words))
+    with open(sp, "w", encoding="utf-8") as f:
+        json.dump(story, f, indent=2)
 
 
 def sanitize_project(project_dir: str) -> dict:
@@ -279,6 +401,10 @@ def sanitize_project(project_dir: str) -> dict:
         if isinstance(story, list):
             story = {"shots": story}
         story = validate_story(story, cast)
+        script_file = os.path.join(project_dir, "script.txt")
+        nwords = len(open(script_file, encoding="utf-8").read().split()) if os.path.exists(script_file) else 0
+        if nwords:
+            fix_timing(story, nwords)
     except (AttributeError, TypeError, KeyError, ValueError, IndexError) as e:
         raise _one_line("story/cast", f"wrong shape ({type(e).__name__}: {e}); follow the exact JSON format") from None
     # Optional script/cue file: reject cue ids not matching any shot.
