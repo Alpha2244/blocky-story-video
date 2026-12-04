@@ -178,6 +178,8 @@ def build_project(project: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     os.makedirs(_p(project, "audio"), exist_ok=True)
 
+    validate_assets.clamp_to_words(_p(project))  # word indexes must exist in the aligned words.json
+
     # Character + face sheets share projects/<name>/sheet.json, so render them one after the other.
     for program, comp, png in (("sheet.cast", "CastSheet", "cast"), ("sheet.faces", "FaceSheet", "faces")):
         run(["npx", "tsx", "scripts/sheet-props.ts", _rel(project), program], timeout=300)
