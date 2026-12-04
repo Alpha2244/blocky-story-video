@@ -1,0 +1,829 @@
+{
+  "fps": 30,
+  "width": 720,
+  "height": 960,
+  "names": [
+    "Nora",
+    "Pip"
+  ],
+  "sfx": [
+    "door_open",
+    "gasp",
+    "thud",
+    "cough",
+    "bell_chime"
+  ],
+  "shots": [
+    {
+      "id": "shot_1",
+      "cue": 0,
+      "set": "kitchen",
+      "look": "INTERIOR_NEUTRAL",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            0.0,
+            1.2
+          ],
+          "clips": [
+            {
+              "clip": "rest",
+              "word": 0
+            }
+          ],
+          "faces": [
+            {
+              "word": 0,
+              "v": "neutralTalk"
+            },
+            {
+              "word": 27,
+              "v": "hollowShock"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.0,
+              1.5,
+              3.5
+            ],
+            "target": [
+              0.0,
+              1.1,
+              0.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.2,
+              1.4,
+              2.8
+            ],
+            "target": [
+              0.0,
+              1.1,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_2",
+      "cue": 32,
+      "set": "kitchen",
+      "look": "INTERIOR_NEUTRAL",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            -0.5,
+            1.5
+          ],
+          "clips": [
+            {
+              "clip": "handUpQuick",
+              "word": 42
+            }
+          ],
+          "faces": [
+            {
+              "word": 32,
+              "v": "worried"
+            },
+            {
+              "word": 56,
+              "v": "angryFrown"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              -1.0,
+              1.6,
+              3.0
+            ],
+            "target": [
+              -0.5,
+              1.2,
+              0.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              -0.3,
+              1.5,
+              2.5
+            ],
+            "target": [
+              -0.5,
+              1.2,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_3",
+      "cue": 65,
+      "set": "kitchen",
+      "look": "PEACH_HIGHKEY",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            -0.8,
+            2.0
+          ],
+          "clips": [
+            {
+              "clip": "reachForward",
+              "word": 79
+            }
+          ],
+          "faces": [
+            {
+              "word": 65,
+              "v": "smug"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              -1.5,
+              1.8,
+              4.0
+            ],
+            "target": [
+              -0.8,
+              1.2,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              -0.5,
+              1.6,
+              3.2
+            ],
+            "target": [
+              -0.8,
+              1.2,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_4",
+      "cue": 97,
+      "set": "kitchen",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            1.0,
+            1.8
+          ],
+          "clips": [
+            {
+              "clip": "rest",
+              "word": 97
+            }
+          ],
+          "faces": [
+            {
+              "word": 97,
+              "v": "worried"
+            },
+            {
+              "word": 120,
+              "v": "nervous"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              1.5,
+              1.4,
+              3.0
+            ],
+            "target": [
+              1.0,
+              1.2,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.8,
+              1.3,
+              2.2
+            ],
+            "target": [
+              1.0,
+              1.2,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_5",
+      "cue": 130,
+      "set": "fireStreet",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "pip",
+          "pos": [
+            0.0,
+            5.0
+          ],
+          "to": [
+            0.0,
+            2.5
+          ],
+          "clips": [
+            {
+              "clip": "walk",
+              "word": 145
+            }
+          ],
+          "faces": [
+            {
+              "word": 130,
+              "v": "blank"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.0,
+              2.5,
+              8.0
+            ],
+            "target": [
+              0.0,
+              1.0,
+              3.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.0,
+              2.0,
+              6.0
+            ],
+            "target": [
+              0.0,
+              1.0,
+              2.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_6",
+      "cue": 163,
+      "set": "kitchen",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "pip",
+          "pos": [
+            -1.5,
+            3.0
+          ],
+          "to": [
+            -0.2,
+            1.5
+          ],
+          "clips": [
+            {
+              "clip": "walk",
+              "word": 183
+            }
+          ],
+          "faces": [
+            {
+              "word": 163,
+              "v": "nervous"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.5,
+              1.5,
+              3.5
+            ],
+            "target": [
+              -0.5,
+              1.1,
+              1.5
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.0,
+              1.4,
+              2.8
+            ],
+            "target": [
+              -0.2,
+              1.1,
+              1.5
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_7",
+      "cue": 195,
+      "set": "kitchen",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            1.0,
+            1.0
+          ],
+          "clips": [
+            {
+              "clip": "armsUp",
+              "word": 196
+            }
+          ],
+          "faces": [
+            {
+              "word": 195,
+              "v": "angryTalk"
+            }
+          ],
+          "talk": [
+            215,
+            226
+          ]
+        },
+        {
+          "character": "pip",
+          "pos": [
+            -0.2,
+            1.5
+          ],
+          "clips": [
+            {
+              "clip": "handUpQuick",
+              "word": 215
+            }
+          ],
+          "faces": [
+            {
+              "word": 215,
+              "v": "hollowShock"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              2.0,
+              1.6,
+              3.0
+            ],
+            "target": [
+              0.4,
+              1.3,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              1.2,
+              1.5,
+              2.5
+            ],
+            "target": [
+              0.4,
+              1.3,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_8",
+      "cue": 227,
+      "set": "kitchen",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "pip",
+          "pos": [
+            -0.2,
+            1.5
+          ],
+          "clips": [
+            {
+              "clip": "shrugOut",
+              "word": 239
+            }
+          ],
+          "faces": [
+            {
+              "word": 227,
+              "v": "scream"
+            }
+          ]
+        },
+        {
+          "character": "nora",
+          "pos": [
+            1.2,
+            1.0
+          ],
+          "clips": [
+            {
+              "clip": "rest",
+              "word": 227
+            }
+          ],
+          "faces": [
+            {
+              "word": 227,
+              "v": "angryFrown"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              -0.5,
+              1.8,
+              3.0
+            ],
+            "target": [
+              0.2,
+              1.0,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              -0.2,
+              1.5,
+              2.2
+            ],
+            "target": [
+              0.2,
+              1.0,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_9",
+      "cue": 260,
+      "set": "kitchen",
+      "look": "FIRE_WARM",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            0.5,
+            1.0
+          ],
+          "clips": [
+            {
+              "clip": "pointUp",
+              "word": 261
+            }
+          ],
+          "faces": [
+            {
+              "word": 260,
+              "v": "worried"
+            }
+          ]
+        },
+        {
+          "character": "pip",
+          "pos": [
+            -0.5,
+            1.0
+          ],
+          "clips": [
+            {
+              "clip": "reachForward",
+              "word": 278
+            }
+          ],
+          "faces": [
+            {
+              "word": 260,
+              "v": "mouthSmall"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.0,
+              1.4,
+              2.5
+            ],
+            "target": [
+              0.0,
+              1.1,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.0,
+              1.3,
+              2.0
+            ],
+            "target": [
+              0.0,
+              1.1,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_10",
+      "cue": 293,
+      "set": "waterStreet",
+      "look": "RAIN_OVERCAST",
+      "actors": [
+        {
+          "character": "pip",
+          "pos": [
+            0.0,
+            1.8
+          ],
+          "clips": [
+            {
+              "clip": "castForward",
+              "word": 298
+            }
+          ],
+          "faces": [
+            {
+              "word": 293,
+              "v": "eyesClosedTalk"
+            }
+          ],
+          "talk": [
+            298,
+            326
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.0,
+              1.6,
+              3.5
+            ],
+            "target": [
+              0.0,
+              1.2,
+              1.5
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.3,
+              1.5,
+              2.8
+            ],
+            "target": [
+              0.0,
+              1.2,
+              1.5
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_11",
+      "cue": 327,
+      "set": "kitchen",
+      "look": "FIRE_WARM",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            0.8,
+            1.0
+          ],
+          "clips": [
+            {
+              "clip": "presentPlate",
+              "word": 342
+            }
+          ],
+          "faces": [
+            {
+              "word": 327,
+              "v": "happyArcs"
+            }
+          ],
+          "talk": [
+            350,
+            360
+          ]
+        },
+        {
+          "character": "pip",
+          "pos": [
+            -0.8,
+            1.0
+          ],
+          "clips": [
+            {
+              "clip": "handUpQuick",
+              "word": 351
+            }
+          ],
+          "faces": [
+            {
+              "word": 351,
+              "v": "dotSmile"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.0,
+              1.5,
+              3.0
+            ],
+            "target": [
+              0.0,
+              1.1,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.0,
+              1.3,
+              2.2
+            ],
+            "target": [
+              0.0,
+              1.1,
+              1.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot_12",
+      "cue": 361,
+      "set": "kitchen",
+      "look": "FIRE_WARM",
+      "actors": [
+        {
+          "character": "nora",
+          "pos": [
+            0.5,
+            1.2
+          ],
+          "clips": [
+            {
+              "clip": "reachForward",
+              "word": 369
+            }
+          ],
+          "faces": [
+            {
+              "word": 361,
+              "v": "bigHappy"
+            }
+          ]
+        },
+        {
+          "character": "pip",
+          "pos": [
+            -0.5,
+            1.2
+          ],
+          "clips": [
+            {
+              "clip": "cheerLoop",
+              "word": 368
+            }
+          ],
+          "faces": [
+            {
+              "word": 361,
+              "v": "laugh"
+            }
+          ]
+        }
+      ],
+      "camera": {
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              0.0,
+              1.5,
+              3.5
+            ],
+            "target": [
+              0.0,
+              1.1,
+              1.0
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              0.0,
+              1.4,
+              2.8
+            ],
+            "target": [
+              0.0,
+              1.1,
+              1.0
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}
