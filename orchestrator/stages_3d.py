@@ -12,6 +12,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(__file__))
+import gates
 import gemini_guard
 import tts
 import validate_assets
@@ -24,7 +25,7 @@ STORY_SYSTEM = (
     "You write data files for a blocky-avatar story video engine. Characters are rigid blocks with flat "
     "drawn faces in a hazy 3D town. Original stories only. Valid names — clips: "
     + ", ".join(validate_assets.CLIPS)
-    + "; faces: " + ", ".join(validate_assets.FACES[:10])
+    + "; faces: " + ", ".join(validate_assets.FACES)
     + "; sets: " + ", ".join(validate_assets.SETS)
     + "; looks: " + ", ".join(validate_assets.LOOKS)
     + "; vfx: " + ", ".join(validate_assets.VFX)
@@ -99,16 +100,26 @@ def gen_story(project: str, idea: str, feedback: str | None = None, retries: int
         print("[story] reusing existing validated script/cast/story", flush=True)
         return
     os.makedirs(_p(project), exist_ok=True)
+    if feedback:
+        _restore_state(project)
+    previous = ""
+    if feedback and os.path.exists(_p(project, "script.txt")) and os.path.exists(_p(project, "cast.json")):
+        try:
+            previous = ("\n\nCURRENT VERSION (change only what the feedback asks, keep everything else):\nscript: "
+                        + open(_p(project, "script.txt"), encoding="utf-8").read()
+                        + "\ncast: " + open(_p(project, "cast.json"), encoding="utf-8").read())
+        except OSError:
+            previous = ""
     fb = f"\n\nEDIT FEEDBACK from the user — apply it:\n{feedback}\n" if feedback else ""
     prompt = (
-        f"Write an original short story video for the idea: {idea or 'a cozy town story with a small mishap'}.{fb}\n\n"
+        f"Write an original short story video for the idea: {idea or 'a cozy town story with a small mishap'}.{fb}{previous}\n\n"
         "Return a JSON object with keys: script (plain narration text, 370-435 words), "
         "cast (object of character id -> {skin, hair:{style,color}, outfit:{torso:{kind,color,...}, sleeves:{...}, legs:{...}}}), "
         "story (object: {fps:30, width:720, height:960, names:[...], sfx:[...], shots:[...]}) where every shot has "
         "id, cue (index of the word the shot starts on), set, look, actors[{character, pos:[x,z], "
-        "clips:[{clip, word}], faces:[{f, v}, {word, v}], talk:true or [firstWord,lastWord], to:[x,z] if they walk}], "
+        "clips:[{\"clip\":\"<clip name>\",\"word\":<word index>}], faces:[{\"word\":<word index>,\"v\":\"<expression NAME from the list>\"}], talk:[firstWordIndex,lastWordIndex], to:[x,z] if they walk}], "
         "camera{keys:[{u, pos:[x,y,z], target:[x,y,z]}]} with u in 0..1. Actors' characters must be ids from cast. "
-        "Faces must change on motivating words; speakers need talk ranges; walkers need path."
+        "Faces: v MUST be an expression name, never a number. Faces change on motivating words; speakers need talk ranges."
     )
     base_prompt = prompt
     for attempt in range(1, retries + 1):
@@ -240,14 +251,58 @@ def verify_video(project: str) -> str:
         return f"verify_final.py: WARN {e}"
 
 
+def _issue_prefix() -> str | None:
+    issue = gates._issue_number()
+    return f"state/issue-{issue}" if issue else None
+
+
+def _restore_state(project: str) -> None:
+    """On a feedback run (fresh runner) fetch the previous script/cast/story so the model edits them."""
+    prefix = _issue_prefix()
+    if not prefix or not os.environ.get("GITHUB_REPOSITORY"):
+        return
+    try:
+        for name in ("script.txt", "cast.json", "story.json"):
+            if not os.path.exists(_p(project, name)):
+                gates.fetch_file(prefix, name, _p(project, name))
+    except Exception as e:  # never fail the run because of this
+        print(f"[story] could not restore previous version ({type(e).__name__})", flush=True)
+
+
+def publish_preview(project: str) -> str:
+    """Upload the preview images (and the story state for feedback runs); return markdown for the comment."""
+    issue = gates._issue_number()
+    if not issue or not os.environ.get("GITHUB_REPOSITORY"):
+        return ""
+    try:
+        run_id = os.environ.get("GITHUB_RUN_ID", "local")
+        out = os.path.join(REPO, "out")
+        imgs = gates.publish_files({
+            "storyboard.jpg": os.path.join(out, f"{project}_storyboard.jpg"),
+            "characters.png": os.path.join(out, f"{project}_cast.png"),
+            "faces.png": os.path.join(out, f"{project}_faces.png"),
+        }, f"previews/issue-{issue}/run-{run_id}")
+        gates.publish_files({n: _p(project, n) for n in ("script.txt", "cast.json", "story.json")}, f"state/issue-{issue}")
+        md = []
+        for name, title in (("storyboard.jpg", "Storyboard (one frame per shot)"), ("characters.png", "Characters"), ("faces.png", "Faces")):
+            if name in imgs:
+                md.append(f"**{title}**\n\n![{title}]({imgs[name]}?raw=true)\n\n[open full size]({imgs[name]})")
+        return "\n\n".join(md)
+    except Exception as e:
+        return f"(preview images could not be uploaded: {type(e).__name__})"
+
+
 def stage_preview_body(project: str, stats: dict) -> str:
     lines = [
-        f"**Storyboard preview for `{project}`**",
+        f"**Preview for `{project}`** - {stats.get('frames', '?')} frames "
+        f"({stats.get('frames', 0) / FPS:.0f}s), {stats.get('characters', '?')} characters, {stats.get('shots', '?')} shots.",
         "",
-        f"- {stats.get('frames', '?')} frames ({stats.get('frames', 0) / FPS:.0f}s at {FPS} fps)",
-        f"- characters: {stats.get('characters', '?')}, shots: {stats.get('shots', '?')}",
-        f"- preview sheet: `out/{project}_storyboard.jpg` (see the run's artifacts)",
+        publish_preview(project),
         "",
-        "Reply **approve** to render the final MP4, or leave edit feedback and re-run.",
+        "**Like it?** Reply `approve` and the final video renders (this takes a while).",
+        "",
+        "**Want changes?** Reply `feedback: ` followed by what to change, for example "
+        "`feedback: make the baker taller with a red apron and end the story happily`. "
+        "That cancels this run and makes a new preview.",
     ]
     return "\n".join(lines)
