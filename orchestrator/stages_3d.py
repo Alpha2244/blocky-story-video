@@ -18,6 +18,8 @@ import validate_assets
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FPS = 30
+# GitHub runners have no GPU: use Chrome's software (SwiftShader) WebGL, which newer Chrome only allows with this flag.
+GL_ARGS = ["--gl=swangle", '--chromium-flags={"enable-unsafe-swiftshader":true}']
 STORY_SYSTEM = (
     "You write data files for a blocky-avatar story video engine. Characters are rigid blocks with flat "
     "drawn faces in a hazy 3D town. Original stories only. Valid names — clips: "
@@ -184,7 +186,7 @@ def build_project(project: str) -> dict:
     for program, comp, png in (("sheet.cast", "CastSheet", "cast"), ("sheet.faces", "FaceSheet", "faces")):
         run(["npx", "tsx", "scripts/sheet-props.ts", _rel(project), program], timeout=300)
         run(["npx", "remotion", "still", "src/index.ts", comp, f"out/{project}_{png}.png",
-             f"--props=projects/{project}/sheet.json", "--gl=angle"], timeout=600)
+             f"--props=projects/{project}/sheet.json", *GL_ARGS], timeout=600)
 
     # shots + final.json
     run(["npx", "tsx", "scripts/build-video.ts", _rel(project)], timeout=600)
@@ -197,7 +199,7 @@ def build_project(project: str) -> dict:
     cmds = [[
         "npx", "remotion", "render", "src/index.ts", "Final", f"out/{project}_board",
         f"--props=projects/{project}/storyboard.json", "--sequence", "--image-format=jpeg",
-        "--gl=angle", "--concurrency=1", "--timeout=180000", f"--frames={a}-{b}",
+        *GL_ARGS, "--concurrency=1", "--timeout=180000", f"--frames={a}-{b}",
     ] for a, b in batches]
     run_parallel(cmds)
     run([sys.executable, "-I", "scripts/board_sheet.py", _rel(project), f"out/{project}_board", f"out/{project}_storyboard.jpg"], timeout=300)
@@ -222,8 +224,8 @@ def build_project(project: str) -> dict:
 def render_video(project: str) -> str:
     mp4 = os.path.join(REPO, "out", f"{project}.mp4")
     run(["npx", "remotion", "render", "src/index.ts", "Final", f"out/{project}.mp4",
-         f"--props=projects/{project}/final.json", "--gl=angle", "--crf=16",
-         "--concurrency=2", "--timeout=180000"], timeout=5400)
+         f"--props=projects/{project}/final.json", *GL_ARGS, "--crf=16",
+         "--concurrency=2", "--timeout=180000"], timeout=15000)
     if not os.path.exists(mp4):
         raise RuntimeError("render: mp4 missing after render")
     return mp4
