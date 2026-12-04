@@ -86,7 +86,7 @@ def _feedback_changed(project: str, feedback: str | None) -> bool:
 # ---------------------------------------------------------------------------
 # stage: story (script + cast + story.json)
 # ---------------------------------------------------------------------------
-def gen_story(project: str, idea: str, feedback: str | None = None, retries: int = 3) -> None:
+def gen_story(project: str, idea: str, feedback: str | None = None, retries: int = 5) -> None:
     """Generate script.txt, cast.json, story.json via Gemini, validate+sanitize."""
     feedback = feedback or None  # CI passes "" when there is no feedback
     reuse = (os.path.exists(_p(project, "story.json"))
@@ -108,9 +108,12 @@ def gen_story(project: str, idea: str, feedback: str | None = None, retries: int
         "camera{keys:[{u, pos:[x,y,z], target:[x,y,z]}]} with u in 0..1. Actors' characters must be ids from cast. "
         "Faces must change on motivating words; speakers need talk ranges; walkers need path."
     )
+    base_prompt = prompt
     for attempt in range(1, retries + 1):
         try:
             data = gemini_guard.generate_json(prompt, system=STORY_SYSTEM)
+            if isinstance(data, list) and len(data) == 1 and isinstance(data[0], dict):
+                data = data[0]
             if not isinstance(data, dict) or not all(k in data for k in ("script", "cast", "story")):
                 raise validate_assets.ValidationIssue("reply must be one JSON object with keys script, cast, story")
             with open(_p(project, "script.txt"), "w", encoding="utf-8") as f:
@@ -127,13 +130,15 @@ def gen_story(project: str, idea: str, feedback: str | None = None, retries: int
             save_state(project, state)
             print(f"[story] ok ({stats['characters']} characters, {stats['shots']} shots)", flush=True)
             return
-        except validate_assets.ValidationIssue as e:
+        except (validate_assets.ValidationIssue, gemini_guard.GeminiError) as e:
+            if isinstance(e, gemini_guard.GeminiError) and "no usable" in str(e):
+                raise
             msg = str(e).replace("\n", " ")
             print(f"[story] attempt {attempt}: {msg}", flush=True)
             prompt = (
-                f"The previous JSON failed validation with exactly this error: {msg}\n"
-                f"Fix that one problem and return the FULL corrected JSON object again (script/cast/story), "
-                f"same format, JSON only.{fb}\nOriginal request:\n{idea or 'cozy town story'}"
+                base_prompt + f"\n\nYour previous reply failed validation with exactly this error: {msg}\n"
+                "Return the FULL corrected JSON object with keys script, cast, story (JSON only). "
+                "Colours must be hex like #f2c9a5."
             )
     raise RuntimeError(f"story: validation failed after {retries} retries")
 
