@@ -2,6 +2,7 @@
 # Uses the gh CLI (available and authenticated in GitHub Actions).
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -91,3 +92,60 @@ def run_gate(stage: str, title: str, body: str, timeout_s: int = 0) -> None:
     started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     print(f"[gate] {stage}: waiting for a reply of 'approve' on issue #{issue}", flush=True)
     wait_for_approval(issue, started, timeout_s)
+
+
+# ---------------------------------------------------------------------------
+# Preview images + saved story state live on a "previews" branch so they can be
+# shown inside the issue comment BEFORE the long render starts.
+# ---------------------------------------------------------------------------
+PREVIEW_BRANCH = "previews"
+
+
+def _api(method: str, path: str, payload: dict | None = None, raw: bool = False) -> subprocess.CompletedProcess:
+    cmd = ["gh", "api", "-X", method, path]
+    if raw:
+        cmd += ["-H", "Accept: application/vnd.github.raw"]
+    if payload is not None:
+        cmd += ["--input", "-"]
+    return subprocess.run(cmd, input=json.dumps(payload) if payload is not None else None, capture_output=True, text=True)
+
+
+def _ensure_branch(repo: str) -> None:
+    if _api("GET", f"repos/{repo}/git/ref/heads/{PREVIEW_BRANCH}").returncode == 0:
+        return
+    default = json.loads(_api("GET", f"repos/{repo}").stdout)["default_branch"]
+    sha = json.loads(_api("GET", f"repos/{repo}/git/ref/heads/{default}").stdout)["object"]["sha"]
+    _api("POST", f"repos/{repo}/git/refs", {"ref": f"refs/heads/{PREVIEW_BRANCH}", "sha": sha})
+
+
+def publish_files(files: dict[str, str], prefix: str) -> dict[str, str]:
+    """Upload local files to previews/<prefix>/<name>. Returns name -> github.com URL (best effort)."""
+    repo = _repo()
+    _ensure_branch(repo)
+    urls: dict[str, str] = {}
+    for name, local in files.items():
+        if not os.path.exists(local):
+            continue
+        path = f"{prefix}/{name}"
+        payload = {"message": f"preview: {path}", "branch": PREVIEW_BRANCH,
+                   "content": base64.b64encode(open(local, "rb").read()).decode("ascii")}
+        existing = _api("GET", f"repos/{repo}/contents/{path}?ref={PREVIEW_BRANCH}")
+        if existing.returncode == 0:
+            try:
+                payload["sha"] = json.loads(existing.stdout)["sha"]
+            except (ValueError, KeyError):
+                pass
+        if _api("PUT", f"repos/{repo}/contents/{path}", payload).returncode == 0:
+            urls[name] = f"https://github.com/{repo}/blob/{PREVIEW_BRANCH}/{path}"
+    return urls
+
+
+def fetch_file(prefix: str, name: str, dest: str) -> bool:
+    """Download previews/<prefix>/<name> into dest. False when it does not exist."""
+    r = _api("GET", f"repos/{_repo()}/contents/{prefix}/{name}?ref={PREVIEW_BRANCH}", raw=True)
+    if r.returncode != 0 or not r.stdout:
+        return False
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as f:
+        f.write(r.stdout)
+    return True
