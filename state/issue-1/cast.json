@@ -1,0 +1,40 @@
+{
+  "nora": {
+    "skin": "#f0c8a0",
+    "hair": {
+      "style": "bun",
+      "color": "#4a2e1b"
+    },
+    "outfit": {
+      "torso": {
+        "kind": "plain",
+        "color": "#e8dfd8"
+      },
+      "sleeves": {
+        "color": "#c85a32"
+      },
+      "legs": {
+        "color": "#5a3a28"
+      }
+    }
+  },
+  "pip": {
+    "skin": "#e5b890",
+    "hair": {
+      "style": "tufts",
+      "color": "#d4a240"
+    },
+    "outfit": {
+      "torso": {
+        "kind": "plain",
+        "color": "#6b4a32"
+      },
+      "sleeves": {
+        "color": "#8c7058"
+      },
+      "legs": {
+        "color": "#3a322b"
+      }
+    }
+  }
+}
