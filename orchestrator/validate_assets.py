@@ -80,6 +80,46 @@ WORD_RE = re.compile(r"^[a-z][a-zA-Z0-9_]*$")
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
 
+COLOR_NAMES = {
+    "peach": "#f2c9a5", "tan": "#d2a679", "beige": "#e8d3b0", "pale": "#f5dcc8", "fair": "#f3d2b3",
+    "light": "#f1c9a5", "olive": "#c8a070", "brown": "#8d5a3b", "dark": "#5a3825", "ebony": "#3b2416",
+    "black": "#1a1a1a", "white": "#f5f5f5", "gray": "#888888", "grey": "#888888", "silver": "#c0c0c0",
+    "red": "#c0392b", "orange": "#e67e22", "yellow": "#f1c40f", "gold": "#d4a017", "green": "#2e8b57",
+    "teal": "#1f9d9d", "blue": "#2e6fd9", "navy": "#1f2f5a", "purple": "#7d4cc2", "pink": "#e88aa8",
+    "blonde": "#e2c275", "auburn": "#8b3a1f", "ginger": "#c8601e", "chestnut": "#6b3a22",
+    "cream": "#f3e9cf", "khaki": "#bfae80", "maroon": "#7a1f2b", "cyan": "#2bb3c9",
+}
+
+
+def _hex(value, default: str = "#888888") -> str:
+    """Accept '#abc', 'abcdef', color names ('peach', 'dark brown'); never raise."""
+    v = str(value or "").strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{6}", v):
+        return v
+    if re.fullmatch(r"#?[0-9a-f]{3}", v):
+        v = v.lstrip("#")
+        return "#" + "".join(c * 2 for c in v)
+    if re.fullmatch(r"[0-9a-f]{6}", v):
+        return "#" + v
+    for word in reversed(re.findall(r"[a-z]+", v)):
+        if word in COLOR_NAMES:
+            return COLOR_NAMES[word]
+    return default
+
+
+def _fix_colors(node):
+    """Recursively normalise every 'color' / 'colour' field inside an outfit/hair object."""
+    if isinstance(node, dict):
+        for k, val in list(node.items()):
+            if k in ("color", "colour") and isinstance(val, str):
+                node[k] = _hex(val)
+            else:
+                _fix_colors(val)
+    elif isinstance(node, list):
+        for item in node:
+            _fix_colors(item)
+
+
 class ValidationIssue(Exception):
     """Single-line error for the retry loop."""
 
@@ -108,17 +148,26 @@ def _require(cond: bool, ctx: str, problem: str) -> None:
         raise _one_line(ctx, problem)
 
 
-def validate_cast(cast: dict) -> dict:
+def validate_cast(cast) -> dict:
     out = {}
+    if isinstance(cast, list):  # models sometimes return [{id:..}, ...]
+        cast = {str(c.get("id") or c.get("name") or f"char{i}"): {k: v for k, v in c.items() if k not in ("id", "name")}
+                for i, c in enumerate(cast) if isinstance(c, dict)}
+    _require(isinstance(cast or {}, dict), "cast", "cast must be an object of character id -> definition")
     for name, defn in (cast or {}).items():
         ctx = f"cast.{name}"
         _require(bool(WORD_RE.match(str(name))), ctx, f"invalid character id '{name}' (must match {WORD_RE.pattern})")
         _require(isinstance(defn, dict), ctx, "character must be an object")
-        _require(HEX_RE.match(str(defn.get("skin", ""))), ctx + ".skin", f"bad skin colour {defn.get('skin')!r}")
-        hair = defn.get("hair") or {}
+        defn["skin"] = _hex(defn.get("skin"), "#e8b894")
+        hair = defn.get("hair")
+        if not isinstance(hair, dict):
+            hair = {"style": "short", "color": hair if isinstance(hair, str) else "#4a3220"}
+            defn["hair"] = hair
+        hair["color"] = _hex(hair.get("color"), "#4a3220")
         outfit = defn.get("outfit") or {}
-        _require(isinstance(hair, dict) and HEX_RE.match(str(hair.get("color", ""))), ctx + ".hair", "bad hair")
         _require(isinstance(outfit, dict), ctx + ".outfit", "outfit must be an object")
+        _fix_colors(outfit)
+        defn["outfit"] = outfit
         out[name] = defn
     return out
 
@@ -225,8 +274,13 @@ def sanitize_project(project_dir: str) -> dict:
         story = json.load(open(story_path, encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise _one_line("story.json", f"invalid JSON ({e.msg})") from None
-    cast = validate_cast(cast)
-    story = validate_story(story, cast)
+    try:
+        cast = validate_cast(cast)
+        if isinstance(story, list):
+            story = {"shots": story}
+        story = validate_story(story, cast)
+    except (AttributeError, TypeError, KeyError, ValueError, IndexError) as e:
+        raise _one_line("story/cast", f"wrong shape ({type(e).__name__}: {e}); follow the exact JSON format") from None
     # Optional script/cue file: reject cue ids not matching any shot.
     script_path = os.path.join(project_dir, "script.json")
     if os.path.exists(script_path):
