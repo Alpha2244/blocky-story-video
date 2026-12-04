@@ -5,11 +5,38 @@
 import json
 import os
 import re
+import subprocess
 
 
 def slug(text: str, fallback: str) -> str:
     s = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
     return (s or fallback)[:40]
+
+
+def original_idea(event: dict) -> str:
+    """Idea of the video this feedback is about: latest human 'run:' comment, else the issue's 'idea:' text."""
+    issue = event.get("issue", {})
+    try:
+        r = subprocess.run(
+            ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/issues/{issue.get('number')}/comments", "--paginate",
+             "--jq", ".[] | {body: .body, bot: (.user.type == \"Bot\")}"],
+            capture_output=True, text=True, timeout=60)
+        found = ""
+        for line in r.stdout.splitlines():
+            try:
+                c = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            m = re.search(r"run:\s*(.+)", c.get("body") or "", re.I)
+            if m and not c.get("bot"):
+                found = m.group(1).strip()
+        if found:
+            return found
+    except Exception:
+        pass
+    body = issue.get("body") or ""
+    m = re.search(r"idea:\s*(.+)", body, re.I)
+    return (m.group(1) if m else body).strip()
 
 
 def main() -> None:
@@ -36,9 +63,10 @@ def main() -> None:
             m = re.search(r"feedback:\s*(.+)", body, re.I | re.S)
             if m:
                 feedback = m.group(1).strip()
+                idea = original_idea(event)
             else:  # plain "approve" comments are handled by the gate loop itself
                 feedback = ""
-            project = slug(f"issue-{issue.get('number')}", "video")
+            project = slug(f"{issue.get('number')}-{idea}", f"issue-{issue.get('number')}")
     else:
         project = "local-run"
 
