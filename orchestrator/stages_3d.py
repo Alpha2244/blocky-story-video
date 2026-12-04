@@ -1,0 +1,244 @@
+# Pipeline stages for the blocky 3D story studio.
+# Each stage is idempotent and reuses already-validated artifacts unless new
+# edit feedback changes its inputs (state.json holds the last feedback hash).
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+sys.path.insert(0, os.path.dirname(__file__))
+import gemini_guard
+import tts
+import validate_assets
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FPS = 30
+STORY_SYSTEM = (
+    "You write data files for a blocky-avatar story video engine. Characters are rigid blocks with flat "
+    "drawn faces in a hazy 3D town. Original stories only. Valid names — clips: "
+    + ", ".join(validate_assets.CLIPS)
+    + "; faces: " + ", ".join(validate_assets.FACES[:10])
+    + "; sets: " + ", ".join(validate_assets.SETS)
+    + "; looks: " + ", ".join(validate_assets.LOOKS)
+    + "; vfx: " + ", ".join(validate_assets.VFX)
+    + ". Story length about 370-435 words, 12 beats, one shot per sentence."
+)
+
+
+def run(cmd: list[str], *, cwd: str | None = None, timeout: int = 1800) -> None:
+    print(f"[run] {' '.join(c if len(c) < 80 else c[:77] + '...' for c in cmd)}", flush=True)
+    r = subprocess.run(cmd, cwd=cwd or REPO, capture_output=True, text=True, timeout=timeout)
+    if r.returncode != 0:
+        tail = (r.stderr or r.stdout).strip().splitlines()
+        raise RuntimeError(f"command failed ({' '.join(cmd[:3])}): {tail[-1][:300] if tail else 'no output'}")
+
+
+def run_parallel(cmds: list[list[str]], *, cwd: str | None = None) -> None:
+    """Independent renders in parallel; each writes unique files so no races."""
+    if not cmds:
+        return
+    with ThreadPoolExecutor(max_workers=min(4, len(cmds))) as pool:
+        futs = [pool.submit(run, c, cwd=cwd) for c in cmds]
+        for f in futs:
+            f.result()
+
+
+def _rel(project: str) -> str:
+    """Repo-relative project dir: the TS/Python helper scripts take projects/<name>, not the bare name."""
+    return f"projects/{project}"
+
+
+def _p(project: str, *parts: str) -> str:
+    return os.path.join(REPO, "projects", project, *parts)
+
+
+# ---------------------------------------------------------------------------
+# state
+# ---------------------------------------------------------------------------
+def _state_path(project: str) -> str:
+    return _p(project, "state.json")
+
+
+def load_state(project: str) -> dict:
+    try:
+        return json.load(open(_state_path(project), encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def save_state(project: str, state: dict) -> None:
+    with open(_state_path(project), "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+
+
+def _feedback_changed(project: str, feedback: str | None) -> bool:
+    state = load_state(project)
+    if feedback is None:
+        return False
+    return state.get("feedback_hash") != hashlib.sha256(feedback.encode()).hexdigest()[:16]
+
+
+# ---------------------------------------------------------------------------
+# stage: story (script + cast + story.json)
+# ---------------------------------------------------------------------------
+def gen_story(project: str, idea: str, feedback: str | None = None, retries: int = 3) -> None:
+    """Generate script.txt, cast.json, story.json via Gemini, validate+sanitize."""
+    feedback = feedback or None  # CI passes "" when there is no feedback
+    reuse = (os.path.exists(_p(project, "story.json"))
+             and os.path.exists(_p(project, "cast.json"))
+             and os.path.exists(_p(project, "script.txt"))
+             and not _feedback_changed(project, feedback))
+    if reuse and feedback is None:
+        print("[story] reusing existing validated script/cast/story", flush=True)
+        return
+    os.makedirs(_p(project), exist_ok=True)
+    fb = f"\n\nEDIT FEEDBACK from the user — apply it:\n{feedback}\n" if feedback else ""
+    prompt = (
+        f"Write an original short story video for the idea: {idea or 'a cozy town story with a small mishap'}.{fb}\n\n"
+        "Return a JSON object with keys: script (plain narration text, 370-435 words), "
+        "cast (object of character id -> {skin, hair:{style,color}, outfit:{torso:{kind,color,...}, sleeves:{...}, legs:{...}}}), "
+        "story (object: {fps:30, width:720, height:960, names:[...], sfx:[...], shots:[...]}) where every shot has "
+        "id, cue (index of the word the shot starts on), set, look, actors[{character, pos:[x,z], "
+        "clips:[{clip, word}], faces:[{f, v}, {word, v}], talk:true or [firstWord,lastWord], to:[x,z] if they walk}], "
+        "camera{keys:[{u, pos:[x,y,z], target:[x,y,z]}]} with u in 0..1. Actors' characters must be ids from cast. "
+        "Faces must change on motivating words; speakers need talk ranges; walkers need path."
+    )
+    for attempt in range(1, retries + 1):
+        try:
+            data = gemini_guard.generate_json(prompt, system=STORY_SYSTEM)
+            if not isinstance(data, dict) or not all(k in data for k in ("script", "cast", "story")):
+                raise validate_assets.ValidationIssue("reply must be one JSON object with keys script, cast, story")
+            with open(_p(project, "script.txt"), "w", encoding="utf-8") as f:
+                f.write(str(data.get("script", "")).strip() + "\n")
+            with open(_p(project, "cast.json"), "w", encoding="utf-8") as f:
+                json.dump(data.get("cast", {}), f, indent=2)
+            with open(_p(project, "story.json"), "w", encoding="utf-8") as f:
+                json.dump(data.get("story", {}), f, indent=2)
+            stats = validate_assets.sanitize_project(_p(project))
+            state = load_state(project)
+            if feedback is not None:
+                state["feedback_hash"] = hashlib.sha256(feedback.encode()).hexdigest()[:16]
+            state["story"] = stats
+            save_state(project, state)
+            print(f"[story] ok ({stats['characters']} characters, {stats['shots']} shots)", flush=True)
+            return
+        except validate_assets.ValidationIssue as e:
+            msg = str(e).replace("\n", " ")
+            print(f"[story] attempt {attempt}: {msg}", flush=True)
+            prompt = (
+                f"The previous JSON failed validation with exactly this error: {msg}\n"
+                f"Fix that one problem and return the FULL corrected JSON object again (script/cast/story), "
+                f"same format, JSON only.{fb}\nOriginal request:\n{idea or 'cozy town story'}"
+            )
+    raise RuntimeError(f"story: validation failed after {retries} retries")
+
+
+# ---------------------------------------------------------------------------
+# stage: voice (TTS + word alignment)
+# ---------------------------------------------------------------------------
+def gen_voice(project: str, feedback: str | None = None) -> None:
+    feedback = feedback or None
+    wav = _p(project, "audio", "narration.wav")
+    words = _p(project, "words.json")
+    script_path = _p(project, "script.txt")
+    reuse = os.path.exists(wav) and os.path.exists(words) and not _feedback_changed(project, feedback)
+    if reuse and feedback is None:
+        print("[voice] reusing existing narration and words.json", flush=True)
+        return
+    os.makedirs(_p(project, "audio"), exist_ok=True)
+    text = open(script_path, encoding="utf-8").read()
+    tts.synthesize(text, wav)
+    # Prefer the whisper aligner; fall back to uniform timings in CI.
+    try:
+        run([sys.executable, "scripts/align.py", wav, script_path, words], timeout=900)
+    except RuntimeError as e:
+        print(f"[voice] aligner unavailable ({e}); using uniform timings", flush=True)
+        tts.fallback_words_json(text, words, FPS)
+    state = load_state(project)
+    if feedback is not None:
+        state["feedback_hash"] = hashlib.sha256(feedback.encode()).hexdigest()[:16]
+    save_state(project, state)
+
+
+# ---------------------------------------------------------------------------
+# stage: build (final.json, storyboard sheet, mixed audio)
+# ---------------------------------------------------------------------------
+def build_project(project: str) -> dict:
+    out_dir = os.path.join(REPO, "out")
+    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(_p(project, "audio"), exist_ok=True)
+
+    # Character + face sheets share projects/<name>/sheet.json, so render them one after the other.
+    for program, comp, png in (("sheet.cast", "CastSheet", "cast"), ("sheet.faces", "FaceSheet", "faces")):
+        run(["npx", "tsx", "scripts/sheet-props.ts", _rel(project), program], timeout=300)
+        run(["npx", "remotion", "still", "src/index.ts", comp, f"out/{project}_{png}.png",
+             f"--props=projects/{project}/sheet.json", "--gl=angle"], timeout=600)
+
+    # shots + final.json
+    run(["npx", "tsx", "scripts/build-video.ts", _rel(project)], timeout=600)
+    run(["npx", "tsx", "scripts/storyboard.ts", _rel(project)], timeout=600)
+
+    # Storyboard preview renders in independent frame batches (parallel, no shared files).
+    board = json.load(open(_p(project, "storyboard.json"), encoding="utf-8"))
+    total = sum(s["frames"] for s in board["shots"]["shots"])
+    batches = [(a, min(a + 16, total - 1)) for a in range(0, total, 17)]
+    cmds = [[
+        "npx", "remotion", "render", "src/index.ts", "Final", f"out/{project}_board",
+        f"--props=projects/{project}/storyboard.json", "--sequence", "--image-format=jpeg",
+        "--gl=angle", "--concurrency=1", "--timeout=180000", f"--frames={a}-{b}",
+    ] for a, b in batches]
+    run_parallel(cmds)
+    run([sys.executable, "-I", "scripts/board_sheet.py", _rel(project), f"out/{project}_board", f"out/{project}_storyboard.jpg"], timeout=300)
+
+    # Mix narration + sfx into the final audio track.
+    sounds = _p(project, "sounds.json")
+    mix_cmd = [sys.executable, "-I", "scripts/mix_audio.py",
+               _p(project, "audio", "narration.wav"), _p(project, "words.json"),
+               os.path.join(REPO, "public", "audio", f"{project}.wav")]
+    if os.path.exists(sounds):
+        mix_cmd += ["--sounds", sounds, "--sfx-dir", "sfx"]
+    run(mix_cmd, timeout=600)
+    final_path = _p(project, "final.json")
+    if not os.path.exists(final_path):
+        raise RuntimeError("build: build-video.ts did not produce final.json")
+    return {"storyboard": f"out/{project}_storyboard.jpg", "frames": total}
+
+
+# ---------------------------------------------------------------------------
+# stage: render + verify
+# ---------------------------------------------------------------------------
+def render_video(project: str) -> str:
+    mp4 = os.path.join(REPO, "out", f"{project}.mp4")
+    run(["npx", "remotion", "render", "src/index.ts", "Final", f"out/{project}.mp4",
+         f"--props=projects/{project}/final.json", "--gl=angle", "--crf=16",
+         "--concurrency=2", "--timeout=180000"], timeout=5400)
+    if not os.path.exists(mp4):
+        raise RuntimeError("render: mp4 missing after render")
+    return mp4
+
+
+def verify_video(project: str) -> str:
+    mp4 = os.path.join(REPO, "out", f"{project}.mp4")
+    try:
+        run([sys.executable, "-I", "scripts/verify_final.py", mp4, _p(project), os.path.join(REPO, "out", f"{project}_verify.jpg")], timeout=900)
+        return "verify_final.py: ok"
+    except RuntimeError as e:
+        return f"verify_final.py: WARN {e}"
+
+
+def stage_preview_body(project: str, stats: dict) -> str:
+    lines = [
+        f"**Storyboard preview for `{project}`**",
+        "",
+        f"- {stats.get('frames', '?')} frames ({stats.get('frames', 0) / FPS:.0f}s at {FPS} fps)",
+        f"- characters: {stats.get('characters', '?')}, shots: {stats.get('shots', '?')}",
+        f"- preview sheet: `out/{project}_storyboard.jpg` (see the run's artifacts)",
+        "",
+        "Reply **approve** to render the final MP4, or leave edit feedback and re-run.",
+    ]
+    return "\n".join(lines)
