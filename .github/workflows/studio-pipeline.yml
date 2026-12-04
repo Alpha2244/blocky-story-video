@@ -13,9 +13,11 @@ permissions:
   issues: write
   contents: write
 
+# A new "run:" / "feedback:" request cancels the older run that is still waiting for approval.
+# Approve comments and bot comments get their own group, so they never cancel anything.
 concurrency:
-  group: studio-${{ github.event.issue.number || github.run_id }}
-  cancel-in-progress: false
+  group: studio-${{ github.event.issue.number || github.run_id }}-${{ ((github.event_name == 'issues' || contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:')) && github.actor != 'github-actions[bot]' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association || github.event.issue.author_association)) && 'work' || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   pipeline:
@@ -64,6 +66,8 @@ jobs:
 
       - name: Extract idea / feedback / project name
         id: ctx
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python .github/scripts/context.py
 
       - name: Run pipeline
