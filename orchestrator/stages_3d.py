@@ -9,6 +9,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -33,11 +36,33 @@ STORY_SYSTEM = (
 )
 
 
-def run(cmd: list[str], *, cwd: str | None = None, timeout: int = 1800) -> None:
+def run(cmd: list[str], *, cwd: str | None = None, timeout: int = 1800, stream: bool = False) -> None:
     print(f"[run] {' '.join(c if len(c) < 80 else c[:77] + '...' for c in cmd)}", flush=True)
-    r = subprocess.run(cmd, cwd=cwd or REPO, capture_output=True, text=True, timeout=timeout)
-    if r.returncode != 0:
-        tail = (r.stderr or r.stdout).strip().splitlines()
+    t0 = time.time()
+    if not stream:
+        r = subprocess.run(cmd, cwd=cwd or REPO, capture_output=True, text=True, timeout=timeout)
+        rc, tail = r.returncode, (r.stderr or r.stdout).strip().splitlines()
+    else:  # long renders: show progress in the log (at most one line every 30 s)
+        proc = subprocess.Popen(cmd, cwd=cwd or REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        timer = threading.Timer(timeout, proc.kill)
+        timer.start()
+        keep, last_print = deque(maxlen=30), 0.0
+        try:
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                keep.append(line)
+                if time.time() - last_print >= 30:
+                    last_print = time.time()
+                    print(f"[progress] {line[:160]}", flush=True)
+            rc = proc.wait()
+        finally:
+            timer.cancel()
+        tail = list(keep)
+    took = int(time.time() - t0)
+    print(f"[time] {cmd[1] if cmd[0] == 'npx' and len(cmd) > 1 else cmd[0]} took {took // 60}m{took % 60:02d}s", flush=True)
+    if rc != 0:
         raise RuntimeError(f"command failed ({' '.join(cmd[:3])}): {tail[-1][:300] if tail else 'no output'}")
 
 
@@ -46,7 +71,7 @@ def run_parallel(cmds: list[list[str]], *, cwd: str | None = None) -> None:
     if not cmds:
         return
     with ThreadPoolExecutor(max_workers=min(4, len(cmds))) as pool:
-        futs = [pool.submit(run, c, cwd=cwd) for c in cmds]
+        futs = [pool.submit(run, c, cwd=cwd, stream=True) for c in cmds]
         for f in futs:
             f.result()
 
@@ -92,6 +117,17 @@ def _feedback_changed(project: str, feedback: str | None) -> bool:
 def gen_story(project: str, idea: str, feedback: str | None = None, retries: int = 5) -> None:
     """Generate script.txt, cast.json, story.json via Gemini, validate+sanitize."""
     feedback = feedback or None  # CI passes "" when there is no feedback
+    if os.environ.get("REBUILD_FROM_STATE") == "1":
+        os.makedirs(_p(project), exist_ok=True)
+        _restore_state(project)
+        if all(os.path.exists(_p(project, n)) for n in ("script.txt", "cast.json", "story.json")):
+            stats = validate_assets.sanitize_project(_p(project))
+            state = load_state(project)
+            state["story"] = stats
+            save_state(project, state)
+            print(f"[story] rebuilt from the saved version, no Gemini call ({stats['characters']} characters, {stats['shots']} shots)", flush=True)
+            return
+        print("[story] no saved version found; generating a new story", flush=True)
     reuse = (os.path.exists(_p(project, "story.json"))
              and os.path.exists(_p(project, "cast.json"))
              and os.path.exists(_p(project, "script.txt"))
@@ -197,7 +233,7 @@ def build_project(project: str) -> dict:
     for program, comp, png in (("sheet.cast", "CastSheet", "cast"), ("sheet.faces", "FaceSheet", "faces")):
         run(["npx", "tsx", "scripts/sheet-props.ts", _rel(project), program], timeout=300)
         run(["npx", "remotion", "still", "src/index.ts", comp, f"out/{project}_{png}.png",
-             f"--props=projects/{project}/sheet.json", *GL_ARGS], timeout=600)
+             f"--props=projects/{project}/sheet.json", *GL_ARGS], timeout=900, stream=True)
 
     # shots + final.json
     run(["npx", "tsx", "scripts/build-video.ts", _rel(project)], timeout=600)
@@ -212,7 +248,9 @@ def build_project(project: str) -> dict:
         f"--props=projects/{project}/storyboard.json", "--sequence", "--image-format=jpeg",
         *GL_ARGS, "--concurrency=1", "--timeout=180000", f"--frames={a}-{b}",
     ] for a, b in batches]
+    t_board = time.time()
     run_parallel(cmds)
+    board_s = time.time() - t_board
     run([sys.executable, "-I", "scripts/board_sheet.py", _rel(project), f"out/{project}_board", f"out/{project}_storyboard.jpg"], timeout=300)
 
     # Mix narration + sfx into the final audio track.
@@ -226,7 +264,32 @@ def build_project(project: str) -> dict:
     final_path = _p(project, "final.json")
     if not os.path.exists(final_path):
         raise RuntimeError("build: build-video.ts did not produce final.json")
-    return {"storyboard": f"out/{project}_storyboard.jpg", "frames": total}
+    board_frames = total
+    try:  # real video length, not the number of storyboard frames
+        final = json.load(open(final_path, encoding="utf-8"))
+        shots_list = final["shots"]["shots"] if isinstance(final["shots"], dict) else final["shots"]
+        total = sum(int(sh["frames"]) for sh in shots_list)
+    except (OSError, KeyError, ValueError, TypeError):
+        pass
+    # Rough render-time estimate from how long the storyboard frames took (minus ~60 s browser start-up).
+    per_frame = max(0.5, (board_s - 60) / max(1, board_frames))
+    est = int(per_frame * total / 2 / 60) + 2  # final render uses 2 parallel tabs
+    state = load_state(project)
+    state["render_est_min"] = est
+    save_state(project, state)
+    print(f"[estimate] ~{per_frame:.1f}s per frame -> final render about {est} min at full size", flush=True)
+    return {"storyboard": f"out/{project}_storyboard.jpg", "frames": total, "est_minutes": est}
+
+
+def _render_scale(project: str) -> float:
+    """Shrink the render when it would not finish inside the job time limit (software 3D is slow)."""
+    env = os.environ.get("RENDER_SCALE")
+    if env:
+        return float(env)
+    est = load_state(project).get("render_est_min", 0)
+    if est <= 200:
+        return 1.0
+    return 0.75 if est * 0.56 <= 200 else 0.5
 
 
 # ---------------------------------------------------------------------------
@@ -236,7 +299,7 @@ def render_video(project: str) -> str:
     mp4 = os.path.join(REPO, "out", f"{project}.mp4")
     run(["npx", "remotion", "render", "src/index.ts", "Final", f"out/{project}.mp4",
          f"--props=projects/{project}/final.json", *GL_ARGS, "--crf=16",
-         "--concurrency=2", "--timeout=180000"], timeout=15000)
+         f"--scale={_render_scale(project)}", "--concurrency=2", "--timeout=180000"], timeout=19000, stream=True)
     if not os.path.exists(mp4):
         raise RuntimeError("render: mp4 missing after render")
     return mp4
@@ -292,12 +355,23 @@ def publish_preview(project: str) -> str:
         return f"(preview images could not be uploaded: {type(e).__name__})"
 
 
+def _estimate_line(project: str, stats: dict) -> str:
+    est = stats.get("est_minutes")
+    if not est:
+        return ""
+    scale = _render_scale(project)
+    note = "" if scale == 1.0 else f" The video is rendered at {int(scale * 100)}% size so it finishes in time."
+    return f"Estimated final render time: about {est if scale == 1.0 else int(est * scale * scale) + 2} min.{note}"
+
+
 def stage_preview_body(project: str, stats: dict) -> str:
     lines = [
         f"**Preview for `{project}`** - {stats.get('frames', '?')} frames "
         f"({stats.get('frames', 0) / FPS:.0f}s), {stats.get('characters', '?')} characters, {stats.get('shots', '?')} shots.",
         "",
         publish_preview(project),
+        "",
+        _estimate_line(project, stats),
         "",
         "**Like it?** Reply `approve` and the final video renders (this takes a while).",
         "",
