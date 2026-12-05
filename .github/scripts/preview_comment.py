@@ -21,11 +21,8 @@ def main() -> None:
     repo = os.environ["GITHUB_REPOSITORY"]
     run_url = f"{os.environ['GITHUB_SERVER_URL']}/{repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     # The pipeline step writes its own result file when it finishes.
-    body_path = "out/.pipeline_status.md"
     body = ""
-    if os.path.exists(body_path):
-        body = open(body_path, encoding="utf-8").read()
-    else:
+    if True:
         body = (
             "The pipeline step did not complete. Check the log for `PIPELINE ERROR` — "
             f"the orchestrator reports single-line validation errors for quick retries.\n\n[Run log]({run_url})"
