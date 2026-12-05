@@ -1,8 +1,9 @@
 name: Studio pipeline
 
-# Full automated pipeline: open an issue whose body contains "idea: <your idea>"
-# (or comment "run: <idea>" on an existing issue). The orchestrator posts a
-# storyboard preview as an issue comment; reply "approve" to render the MP4.
+# Open an issue whose body contains "idea: <your idea>" (or comment "run: <idea>").
+# 1) "prepare" writes the story, voice and preview, posts it on the issue and waits for "approve".
+# 2) "render" then draws the video in parallel on up to 20 GitHub workers (full quality).
+# 3) "finish" joins the pieces, adds the audio and attaches the MP4 to a Release.
 on:
   issues:
     types: [opened]
@@ -13,14 +14,14 @@ permissions:
   issues: write
   contents: write
 
-# A new "run:" / "feedback:" request cancels the older run that is still waiting for approval.
+# A new "run:" / "feedback:" / "rebuild" request cancels the older run that is still waiting for approval.
 # Approve comments and bot comments get their own group, so they never cancel anything.
 concurrency:
   group: studio-${{ github.event.issue.number || github.run_id }}-${{ ((github.event_name == 'issues' || contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:') || startsWith(github.event.comment.body, 'rebuild')) && github.actor != 'github-actions[bot]' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association || github.event.issue.author_association)) && 'work' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  pipeline:
+  prepare:
     # Ignore comments made by bots (including our own preview comments).
     if: >-
       (github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
@@ -29,6 +30,11 @@ jobs:
         && (contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:') || startsWith(github.event.comment.body, 'rebuild')))
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    outputs:
+      project: ${{ steps.ctx.outputs.project }}
+      issue: ${{ github.event.issue.number }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+      total_frames: ${{ steps.plan.outputs.total_frames }}
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
@@ -70,7 +76,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python .github/scripts/context.py
 
-      - name: Run pipeline
+      - name: Story, voice, preview, then wait for approve
         id: pipeline
         env:
           GATE_ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -84,10 +90,26 @@ jobs:
             --project "$CTX_PROJECT" \
             --idea "$CTX_IDEA" \
             --feedback "$CTX_FEEDBACK" \
-            --stage all --gate render
+            --stage prepare --gate render
 
-      - name: Post preview comment (storyboard + result links)
-        if: always() && github.event_name == 'issues'
+      - name: Plan the parallel render (one chunk per worker)
+        id: plan
+        env:
+          CTX_PROJECT: ${{ steps.ctx.outputs.project }}
+        run: python scripts/render_plan.py "projects/$CTX_PROJECT"
+
+      - name: Hand the project to the render workers
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-input
+          path: |
+            projects/${{ steps.ctx.outputs.project }}
+            public/audio/${{ steps.ctx.outputs.project }}.wav
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Tell me on the issue if this step failed
+        if: failure()
         env:
           GATE_ISSUE_NUMBER: ${{ github.event.issue.number }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -104,9 +126,120 @@ jobs:
           retention-days: 30
           if-no-files-found: warn
 
+  render:
+    needs: prepare
+    if: needs.prepare.result == 'success' && needs.prepare.outputs.matrix != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: true
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: "1"
+      PROJECT: ${{ needs.prepare.outputs.project }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Chromium libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-liberation \
+            libnss3 libatk-bridge2.0-0 libdrm2 libxkbcommon0 libgbm1 libasound2t64 \
+            libxrandr2 libxfixes3 libxcomposite1 libxdamage1 libpango-1.0-0 libcairo2 libcups2 libatk1.0-0
+
+      - name: Install Node dependencies
+        run: npm ci || npm install
+
+      - name: Ensure Remotion browser (Chromium)
+        run: npx remotion browser ensure
+
+      - name: Get the project from the prepare job
+        uses: actions/download-artifact@v4
+        with:
+          name: render-input
+
+      - name: Render frames ${{ matrix.a }}-${{ matrix.b }} (silent, full quality)
+        run: |
+          mkdir -p out
+          conc=$(( $(nproc) > 2 ? 3 : 2 ))
+          for attempt in 1 2 3; do
+            if npx remotion render src/index.ts Final "out/chunk_${{ matrix.i }}.mp4" \
+                 --props="projects/$PROJECT/final.json" \
+                 --frames=${{ matrix.a }}-${{ matrix.b }} --muted \
+                 --gl=swangle --chromium-flags='{"enable-unsafe-swiftshader":true}' \
+                 --crf=16 --concurrency=$conc --timeout=180000; then
+              break
+            fi
+            echo "render attempt $attempt failed; retrying"; sleep 15
+          done
+          test -s "out/chunk_${{ matrix.i }}.mp4"
+
+      - name: Keep this piece
+        uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.i }}
+          path: out/chunk_${{ matrix.i }}.mp4
+          retention-days: 3
+          if-no-files-found: error
+
+  finish:
+    needs: [prepare, render]
+    if: needs.render.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PROJECT: ${{ needs.prepare.outputs.project }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Get the project (audio)
+        uses: actions/download-artifact@v4
+        with:
+          name: render-input
+
+      - name: Get all rendered pieces
+        uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: out/chunks
+          merge-multiple: true
+
+      - name: Join the pieces and add the audio
+        run: |
+          python3 scripts/merge_video.py out/chunks "public/audio/$PROJECT.wav" "out/$PROJECT.mp4" "${{ needs.prepare.outputs.total_frames }}" 30
+
+      - name: Keep the final video as an artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-video-${{ needs.prepare.outputs.project }}
+          path: out/${{ needs.prepare.outputs.project }}.mp4
+          retention-days: 30
+          if-no-files-found: error
+
       - name: Attach final MP4 to a GitHub Release
-        if: success() && hashFiles('out/*.mp4') != ''
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GATE_ISSUE_NUMBER: ${{ github.event.issue.number }}
-        run: bash .github/scripts/release.sh "${{ steps.ctx.outputs.project }}"
+          GATE_ISSUE_NUMBER: ${{ needs.prepare.outputs.issue }}
+        run: bash .github/scripts/release.sh "$PROJECT"
+
+  notify-failure:
+    needs: [prepare, render, finish]
+    if: always() && (needs.render.result == 'failure' || needs.finish.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tell me on the issue that the render failed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue comment "${{ needs.prepare.outputs.issue }}" --repo "$GITHUB_REPOSITORY" \
+            --body "The parallel render failed. Open the [run log]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) and look for the red job, then send me a screenshot of its last lines."
