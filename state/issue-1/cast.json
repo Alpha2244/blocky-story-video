@@ -1,39 +1,39 @@
 {
-  "nora": {
-    "skin": "#f0c8a0",
+  "greta": {
+    "skin": "#f2c5a0",
     "hair": {
       "style": "bun",
-      "color": "#4a2e1b"
+      "color": "#8a5229"
     },
     "outfit": {
       "torso": {
         "kind": "plain",
-        "color": "#e8dfd8"
+        "color": "#e8ded1"
       },
       "sleeves": {
-        "color": "#c85a32"
+        "color": "#c45c3d"
       },
       "legs": {
-        "color": "#5a3a28"
+        "color": "#4a3b32"
       }
     }
   },
   "pip": {
-    "skin": "#e5b890",
+    "skin": "#d8a878",
     "hair": {
-      "style": "tufts",
-      "color": "#d4a240"
+      "style": "spikyTop",
+      "color": "#3d271d"
     },
     "outfit": {
       "torso": {
         "kind": "plain",
-        "color": "#6b4a32"
+        "color": "#546e4c"
       },
       "sleeves": {
-        "color": "#8c7058"
+        "color": "#546e4c"
       },
       "legs": {
-        "color": "#3a322b"
+        "color": "#30402b"
       }
     }
   }
