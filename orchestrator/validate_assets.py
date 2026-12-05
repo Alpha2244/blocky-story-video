@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 
@@ -337,6 +338,39 @@ def _strict_shot(shot: dict) -> None:
             del shot["crowds"]
 
 
+def auto_frame(shots: list) -> None:
+    """Gemini invents camera coordinates that often miss the characters. Re-aim every camera at the actors.
+
+    Convention (matches projects/example): yaw 0 faces +Z, so a camera on the actor's front side sits at
+    centroid + d * (sin yaw, cos yaw), about head height (3.6) looking at the centroid.
+    """
+    import math
+
+    for i, shot in enumerate(shots):
+        actors = shot.get("actors") or []
+        if not actors:
+            continue
+        pts = [a["pos"] for a in actors]
+        cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
+        for a in actors:  # actors without a yaw look at the others (or at the camera when alone)
+            if "yaw" not in a:
+                others = [p for p in pts if p is not a["pos"]]
+                if others:
+                    ox, oz = sum(p[0] for p in others) / len(others), sum(p[1] for p in others) / len(others)
+                    a["yaw"] = round(math.degrees(math.atan2(ox - a["pos"][0], oz - a["pos"][1])), 1)
+                else:
+                    a["yaw"] = 0.0
+        spread = max(math.hypot(p[0] - cx, p[1] - cz) for p in pts)
+        base = actors[0]["yaw"] if len(actors) == 1 else 0.0
+        ang = math.radians(base + (18 if i % 2 else -18))
+        d0, d1 = 10.5 + 1.4 * spread, 8.5 + 1.4 * spread
+        keys = []
+        for u, d in ((0.0, d0), (1.0, d1)):
+            keys.append({"u": u, "pos": [round(cx + math.sin(ang) * d, 2), 4.6, round(cz + math.cos(ang) * d, 2)],
+                         "target": [round(cx, 2), 3.6, round(cz, 2)]})
+        shot["camera"] = {"fov": 45.0, "keys": keys}
+
+
 def validate_story(story, cast: dict) -> dict:
     """Repair, never reject, anything the model got slightly wrong. Only an unusable story raises."""
     _require(isinstance(story, dict), "story", "story must be an object with a shots list")
@@ -467,6 +501,8 @@ def validate_story(story, cast: dict) -> dict:
 
     for shot in shots:
         _strict_shot(shot)
+    if os.environ.get("AUTO_FRAME", "1") != "0":
+        auto_frame(shots)
     for msg in changes[:40]:
         print(f"[sanitize] {msg}", flush=True)
     return story
