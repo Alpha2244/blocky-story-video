@@ -4,6 +4,7 @@
 #   python orchestrator/main.py --project demo --feedback "make the ending happier" --gate render
 #
 # Stages: story -> voice -> build -> [preview gate] -> render -> verify.
+# "prepare" = story+voice+build+gate; CI then renders the frames on parallel workers (see the workflow).
 # Every stage reuses its already-validated outputs unless new --feedback changes
 # the story or voice inputs. The render gate posts a preview comment on the
 # GitHub issue and waits for a human to reply "approve".
@@ -24,7 +25,7 @@ def main() -> int:
     ap.add_argument("--project", required=True)
     ap.add_argument("--idea", default="", help="story idea (first run only)")
     ap.add_argument("--feedback", default=None, help="edit feedback; forces regeneration of story/voice")
-    ap.add_argument("--stage", default="all", choices=["all", "story", "voice", "build", "render", "verify"])
+    ap.add_argument("--stage", default="all", choices=["all", "prepare", "story", "voice", "build", "render", "verify"])
     ap.add_argument("--gate", default="render", choices=["none", "render"],
                     help="pause for an issue-comment approval before rendering")
     ap.add_argument("--gate-timeout", type=int, default=0, help="seconds to wait at a gate (0 = forever)")
@@ -36,14 +37,14 @@ def main() -> int:
 
     stats: dict = {}
     try:
-        if args.stage in ("all", "story"):
+        if args.stage in ("all", "prepare", "story"):
             stages_3d.gen_story(args.project, args.idea, args.feedback)
-        if args.stage in ("all", "voice"):
+        if args.stage in ("all", "prepare", "voice"):
             stages_3d.gen_voice(args.project, args.feedback)
-        if args.stage in ("all", "build"):
+        if args.stage in ("all", "prepare", "build"):
             stats = stages_3d.build_project(args.project)
             stats.update(stages_3d.load_state(args.project).get("story", {}))
-            if args.gate == "render" and args.stage == "all":
+            if args.gate == "render" and args.stage in ("all", "prepare"):
                 gates.run_gate("render", f"Preview ready: {args.project}",
                                stages_3d.stage_preview_body(args.project, stats), args.gate_timeout)
         if args.stage in ("all", "render"):
