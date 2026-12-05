@@ -45,7 +45,7 @@ def main() -> None:
     with open(os.environ.get("GITHUB_EVENT_PATH", ""), encoding="utf-8") as f:
         event = json.load(f)
 
-    project, idea, feedback = "", "", ""
+    project, idea, feedback, rebuild = "", "", "", "0"
     if event_name == "issues":
         issue = event.get("issue", {})
         body = issue.get("body") or ""
@@ -56,7 +56,11 @@ def main() -> None:
         issue = event.get("issue", {})
         body = event.get("comment", {}).get("body") or ""
         m = re.search(r"run:\s*(.+)", body, re.I)
-        if m:
+        if not m and body.strip().lower().startswith("rebuild"):
+            rebuild = "1"  # reuse the saved story/cast (no Gemini call), re-apply fixes, make a new preview
+            idea = original_idea(event)
+            project = slug(f"{issue.get('number')}-{idea}", f"issue-{issue.get('number')}")
+        elif m:
             idea = m.group(1).strip()
             project = slug(f"{issue.get('number')}-{idea}", f"issue-{issue.get('number')}")
         else:
@@ -70,7 +74,7 @@ def main() -> None:
     else:
         project = "local-run"
 
-    lines = [f"project={project}", f"idea={idea}", f"feedback={feedback}", f"event={event_name}"]
+    lines = [f"project={project}", f"idea={idea}", f"feedback={feedback}", f"rebuild={rebuild}", f"event={event_name}"]
     print("\n".join(lines))
     if out:
         with open(out, "a", encoding="utf-8") as f:
