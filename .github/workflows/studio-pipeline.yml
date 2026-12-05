@@ -16,7 +16,7 @@ permissions:
 # A new "run:" / "feedback:" request cancels the older run that is still waiting for approval.
 # Approve comments and bot comments get their own group, so they never cancel anything.
 concurrency:
-  group: studio-${{ github.event.issue.number || github.run_id }}-${{ ((github.event_name == 'issues' || contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:')) && github.actor != 'github-actions[bot]' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association || github.event.issue.author_association)) && 'work' || github.run_id }}
+  group: studio-${{ github.event.issue.number || github.run_id }}-${{ ((github.event_name == 'issues' || contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:') || startsWith(github.event.comment.body, 'rebuild')) && github.actor != 'github-actions[bot]' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association || github.event.issue.author_association)) && 'work' || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
       (github.event_name == 'issues' && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)) ||
       (github.event_name == 'issue_comment' && github.actor != 'github-actions[bot]' && !endsWith(github.event.sender.login, '[bot]')
         && contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
-        && (contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:')))
+        && (contains(github.event.comment.body, 'run:') || contains(github.event.comment.body, 'feedback:') || startsWith(github.event.comment.body, 'rebuild')))
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
@@ -78,6 +78,7 @@ jobs:
           CTX_PROJECT: ${{ steps.ctx.outputs.project }}
           CTX_IDEA: ${{ steps.ctx.outputs.idea }}
           CTX_FEEDBACK: ${{ steps.ctx.outputs.feedback }}
+          REBUILD_FROM_STATE: ${{ steps.ctx.outputs.rebuild }}
         run: |
           python orchestrator/main.py \
             --project "$CTX_PROJECT" \
