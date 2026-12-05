@@ -15,6 +15,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(__file__))
+import chunks
 import gates
 import gemini_guard
 import tts
@@ -32,7 +33,7 @@ STORY_SYSTEM = (
     + "; sets: " + ", ".join(validate_assets.SETS)
     + "; looks: " + ", ".join(validate_assets.LOOKS)
     + "; vfx: " + ", ".join(validate_assets.VFX)
-    + ". Story length about 370-435 words, 12 beats, one shot per sentence."
+    + ". Story length 150-190 words (a video of about 55-65 seconds), 8 shots, one shot per sentence or two."
 )
 
 
@@ -149,7 +150,7 @@ def gen_story(project: str, idea: str, feedback: str | None = None, retries: int
     fb = f"\n\nEDIT FEEDBACK from the user — apply it:\n{feedback}\n" if feedback else ""
     prompt = (
         f"Write an original short story video for the idea: {idea or 'a cozy town story with a small mishap'}.{fb}{previous}\n\n"
-        "Return a JSON object with keys: script (plain narration text, 370-435 words), "
+        "Return a JSON object with keys: script (plain narration text, 150-190 words, never fewer than 150), "
         "cast (object of character id -> {skin, hair:{style,color}, outfit:{torso:{kind,color,...}, sleeves:{...}, legs:{...}}}), "
         "story (object: {fps:30, width:720, height:960, names:[...], sfx:[...], shots:[...]}) where every shot has "
         "id, cue (index of the word the shot starts on), set, look, actors[{character, pos:[x,z], "
@@ -165,6 +166,10 @@ def gen_story(project: str, idea: str, feedback: str | None = None, retries: int
                 data = data[0]
             if not isinstance(data, dict) or not all(k in data for k in ("script", "cast", "story")):
                 raise validate_assets.ValidationIssue("reply must be one JSON object with keys script, cast, story")
+            n_words = len(str(data.get("script", "")).split())
+            if attempt < retries and not 140 <= n_words <= 260:  # the video must run at least ~50 s
+                raise validate_assets.ValidationIssue(
+                    f"the script has {n_words} words; it must have 150 to 190 words (about 55-65 seconds when spoken)")
             with open(_p(project, "script.txt"), "w", encoding="utf-8") as f:
                 f.write(str(data.get("script", "")).strip() + "\n")
             with open(_p(project, "cast.json"), "w", encoding="utf-8") as f:
@@ -273,7 +278,9 @@ def build_project(project: str) -> dict:
         pass
     # Rough render-time estimate from how long the storyboard frames took (minus ~60 s browser start-up).
     per_frame = max(0.5, (board_s - 60) / max(1, board_frames))
-    est = int(per_frame * total / 2 / 60) + 2  # final render uses 2 parallel tabs
+    # Real renders measured ~3x slower than the storyboard frames suggest (video is longer, effects heavier).
+    calibration = float(os.environ.get("RENDER_CALIBRATION", "3.0"))
+    est = int(per_frame * total / 2 / 60 * calibration) + 2  # final render uses 2 parallel tabs
     state = load_state(project)
     state["render_est_min"] = est
     save_state(project, state)
@@ -282,14 +289,16 @@ def build_project(project: str) -> dict:
 
 
 def _render_scale(project: str) -> float:
-    """Shrink the render when it would not finish inside the job time limit (software 3D is slow)."""
+    """Shrink the render when it would not finish inside the job time limit (software 3D is slow).
+
+    Cost grows with pixel count (scale squared), so aim for about 200 minutes in total."""
     env = os.environ.get("RENDER_SCALE")
     if env:
         return float(env)
     est = load_state(project).get("render_est_min", 0)
     if est <= 200:
         return 1.0
-    return 0.75 if est * 0.56 <= 200 else 0.5
+    return max(0.4, int((200 / est) ** 0.5 * 20) / 20)
 
 
 # ---------------------------------------------------------------------------
@@ -356,12 +365,13 @@ def publish_preview(project: str) -> str:
 
 
 def _estimate_line(project: str, stats: dict) -> str:
-    est = stats.get("est_minutes")
-    if not est:
+    est, total = stats.get("est_minutes"), stats.get("frames")
+    if not est or not total:
         return ""
-    scale = _render_scale(project)
-    note = "" if scale == 1.0 else f" The video is rendered at {int(scale * 100)}% size so it finishes in time."
-    return f"Estimated final render time: about {est if scale == 1.0 else int(est * scale * scale) + 2} min.{note}"
+    workers = len(chunks.plan(int(total)))
+    minutes = int(est / workers) + 8  # per-worker share + set-up (install, browser download)
+    return (f"The final video renders at full quality (720x960) on {workers} GitHub workers in parallel: "
+            f"about {minutes} minutes ({int(total) / FPS:.0f} s of video).")
 
 
 def stage_preview_body(project: str, stats: dict) -> str:
