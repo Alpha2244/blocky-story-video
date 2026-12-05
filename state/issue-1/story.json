@@ -3,44 +3,50 @@
   "width": 720,
   "height": 960,
   "names": [
-    "Nora",
+    "Greta",
     "Pip"
   ],
   "sfx": [
-    "door_open",
-    "gasp",
-    "thud",
-    "cough",
-    "bell_chime"
+    "ambient_kitchen",
+    "night_wind",
+    "chime"
   ],
   "shots": [
     {
-      "id": "shot_1",
+      "id": "shot1",
       "cue": 0,
       "set": "kitchen",
       "look": "INTERIOR_NEUTRAL",
       "actors": [
         {
-          "character": "nora",
+          "character": "greta",
           "pos": [
             0.0,
-            1.2
+            1.0
           ],
           "clips": [
             {
-              "clip": "rest",
+              "clip": "presentPlate",
               "word": 0
+            },
+            {
+              "clip": "reachForward",
+              "word": 14
             }
           ],
           "faces": [
             {
               "word": 0,
-              "v": "neutralTalk"
+              "v": "dotSmile"
             },
             {
-              "word": 27,
-              "v": "hollowShock"
+              "word": 17,
+              "v": "happyArcs"
             }
+          ],
+          "talk": [
+            3,
+            13
           ],
           "yaw": 0.0
         }
@@ -53,12 +59,12 @@
             "pos": [
               -3.24,
               4.6,
-              11.19
+              10.99
             ],
             "target": [
               0.0,
               3.6,
-              1.2
+              1.0
             ]
           },
           {
@@ -66,44 +72,56 @@
             "pos": [
               -2.63,
               4.6,
-              9.28
+              9.08
             ],
             "target": [
               0.0,
               3.6,
-              1.2
+              1.0
             ]
           }
         ]
       }
     },
     {
-      "id": "shot_2",
-      "cue": 32,
+      "id": "shot2",
+      "cue": 22,
       "set": "kitchen",
-      "look": "INTERIOR_NEUTRAL",
+      "look": "DAY_SUN",
       "actors": [
         {
-          "character": "nora",
+          "character": "greta",
           "pos": [
-            -0.5,
-            1.5
+            0.2,
+            1.2
           ],
           "clips": [
             {
               "clip": "handUpQuick",
-              "word": 42
+              "word": 22
+            },
+            {
+              "clip": "shrugOut",
+              "word": 33
             }
           ],
           "faces": [
             {
-              "word": 32,
-              "v": "worried"
+              "word": 22,
+              "v": "neutralTalk"
             },
             {
-              "word": 56,
-              "v": "angryFrown"
+              "word": 29,
+              "v": "hollowShock"
+            },
+            {
+              "word": 34,
+              "v": "worried"
             }
+          ],
+          "talk": [
+            24,
+            37
           ],
           "yaw": 0.0
         }
@@ -114,55 +132,71 @@
           {
             "u": 0.0,
             "pos": [
-              2.74,
+              3.44,
               4.6,
-              11.49
+              11.19
             ],
             "target": [
-              -0.5,
+              0.2,
               3.6,
-              1.5
+              1.2
             ]
           },
           {
             "u": 1.0,
             "pos": [
-              2.13,
+              2.83,
               4.6,
-              9.58
+              9.28
             ],
             "target": [
-              -0.5,
+              0.2,
               3.6,
-              1.5
+              1.2
             ]
           }
         ]
       }
     },
     {
-      "id": "shot_3",
-      "cue": 65,
+      "id": "shot3",
+      "cue": 39,
       "set": "kitchen",
-      "look": "PEACH_HIGHKEY",
+      "look": "DAY_COOL",
       "actors": [
         {
-          "character": "nora",
+          "character": "greta",
           "pos": [
             -0.8,
-            2.0
+            0.8
+          ],
+          "to": [
+            0.5,
+            0.9
           ],
           "clips": [
             {
-              "clip": "reachForward",
-              "word": 79
+              "clip": "walk",
+              "word": 39
+            },
+            {
+              "clip": "pointUp",
+              "word": 47
             }
           ],
           "faces": [
             {
-              "word": 65,
-              "v": "smug"
+              "word": 39,
+              "v": "angryFrown"
+            },
+            {
+              "word": 48,
+              "v": "angryTalk"
             }
+          ],
+          "talk": [
+            40,
+            54
           ],
           "yaw": 0.0
         }
@@ -175,12 +209,12 @@
             "pos": [
               -4.04,
               4.6,
-              11.99
+              10.79
             ],
             "target": [
               -0.8,
               3.6,
-              2.0
+              0.8
             ]
           },
           {
@@ -188,474 +222,52 @@
             "pos": [
               -3.43,
               4.6,
-              10.08
+              8.88
             ],
             "target": [
               -0.8,
               3.6,
-              2.0
+              0.8
             ]
           }
         ]
       }
     },
     {
-      "id": "shot_4",
-      "cue": 97,
+      "id": "shot4",
+      "cue": 55,
       "set": "kitchen",
       "look": "NIGHT_EMBER",
       "actors": [
         {
-          "character": "nora",
+          "character": "greta",
           "pos": [
-            1.0,
-            1.8
-          ],
-          "clips": [
-            {
-              "clip": "rest",
-              "word": 97
-            }
-          ],
-          "faces": [
-            {
-              "word": 97,
-              "v": "worried"
-            },
-            {
-              "word": 120,
-              "v": "nervous"
-            }
-          ],
-          "yaw": 0.0
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              4.24,
-              4.6,
-              11.79
-            ],
-            "target": [
-              1.0,
-              3.6,
-              1.8
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              3.63,
-              4.6,
-              9.88
-            ],
-            "target": [
-              1.0,
-              3.6,
-              1.8
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_5",
-      "cue": 130,
-      "set": "fireStreet",
-      "look": "NIGHT_EMBER",
-      "actors": [
-        {
-          "character": "pip",
-          "pos": [
-            0.0,
-            5.0
-          ],
-          "to": [
-            0.0,
-            2.5
-          ],
-          "clips": [
-            {
-              "clip": "walk",
-              "word": 145
-            }
-          ],
-          "faces": [
-            {
-              "word": 130,
-              "v": "blank"
-            }
-          ],
-          "yaw": 0.0
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              -3.24,
-              4.6,
-              14.99
-            ],
-            "target": [
-              0.0,
-              3.6,
-              5.0
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              -2.63,
-              4.6,
-              13.08
-            ],
-            "target": [
-              0.0,
-              3.6,
-              5.0
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_6",
-      "cue": 163,
-      "set": "kitchen",
-      "look": "NIGHT_EMBER",
-      "actors": [
-        {
-          "character": "pip",
-          "pos": [
-            -1.5,
-            3.0
-          ],
-          "to": [
-            -0.2,
-            1.5
-          ],
-          "clips": [
-            {
-              "clip": "walk",
-              "word": 183
-            }
-          ],
-          "faces": [
-            {
-              "word": 163,
-              "v": "nervous"
-            }
-          ],
-          "yaw": 0.0
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              1.74,
-              4.6,
-              12.99
-            ],
-            "target": [
-              -1.5,
-              3.6,
-              3.0
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              1.13,
-              4.6,
-              11.08
-            ],
-            "target": [
-              -1.5,
-              3.6,
-              3.0
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_7",
-      "cue": 195,
-      "set": "kitchen",
-      "look": "NIGHT_EMBER",
-      "actors": [
-        {
-          "character": "nora",
-          "pos": [
-            1.0,
-            1.0
-          ],
-          "clips": [
-            {
-              "clip": "armsUp",
-              "word": 196
-            }
-          ],
-          "faces": [
-            {
-              "word": 195,
-              "v": "angryTalk"
-            }
-          ],
-          "talk": [
-            215,
-            226
-          ],
-          "yaw": -67.4
-        },
-        {
-          "character": "pip",
-          "pos": [
-            -0.2,
-            1.5
-          ],
-          "clips": [
-            {
-              "clip": "handUpQuick",
-              "word": 215
-            }
-          ],
-          "faces": [
-            {
-              "word": 215,
-              "v": "hollowShock"
-            }
-          ],
-          "yaw": 112.6
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              -3.13,
-              4.6,
-              12.1
-            ],
-            "target": [
-              0.4,
-              3.6,
-              1.25
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              -2.51,
-              4.6,
-              10.2
-            ],
-            "target": [
-              0.4,
-              3.6,
-              1.25
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_8",
-      "cue": 227,
-      "set": "kitchen",
-      "look": "NIGHT_EMBER",
-      "actors": [
-        {
-          "character": "pip",
-          "pos": [
-            -0.2,
-            1.5
-          ],
-          "clips": [
-            {
-              "clip": "shrugOut",
-              "word": 239
-            }
-          ],
-          "faces": [
-            {
-              "word": 227,
-              "v": "scream"
-            }
-          ],
-          "yaw": 109.7
-        },
-        {
-          "character": "nora",
-          "pos": [
-            1.2,
-            1.0
-          ],
-          "clips": [
-            {
-              "clip": "rest",
-              "word": 227
-            }
-          ],
-          "faces": [
-            {
-              "word": 227,
-              "v": "angryFrown"
-            }
-          ],
-          "yaw": -70.3
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              4.07,
-              4.6,
-              12.23
-            ],
-            "target": [
-              0.5,
-              3.6,
-              1.25
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              3.45,
-              4.6,
-              10.32
-            ],
-            "target": [
-              0.5,
-              3.6,
-              1.25
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_9",
-      "cue": 260,
-      "set": "kitchen",
-      "look": "FIRE_WARM",
-      "actors": [
-        {
-          "character": "nora",
-          "pos": [
-            0.5,
-            1.0
-          ],
-          "clips": [
-            {
-              "clip": "pointUp",
-              "word": 261
-            }
-          ],
-          "faces": [
-            {
-              "word": 260,
-              "v": "worried"
-            }
-          ],
-          "yaw": -90.0
-        },
-        {
-          "character": "pip",
-          "pos": [
-            -0.5,
-            1.0
+            -0.6,
+            1.4
           ],
           "clips": [
             {
               "clip": "reachForward",
-              "word": 278
+              "word": 55
+            },
+            {
+              "clip": "rest",
+              "word": 66
             }
           ],
           "faces": [
             {
-              "word": 260,
-              "v": "mouthSmall"
-            }
-          ],
-          "yaw": 90.0
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              -3.46,
-              4.6,
-              11.65
-            ],
-            "target": [
-              0.0,
-              3.6,
-              1.0
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              -2.84,
-              4.6,
-              9.75
-            ],
-            "target": [
-              0.0,
-              3.6,
-              1.0
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_10",
-      "cue": 293,
-      "set": "waterStreet",
-      "look": "RAIN_OVERCAST",
-      "actors": [
-        {
-          "character": "pip",
-          "pos": [
-            0.0,
-            1.8
-          ],
-          "clips": [
+              "word": 55,
+              "v": "worried"
+            },
             {
-              "clip": "castForward",
-              "word": 298
-            }
-          ],
-          "faces": [
-            {
-              "word": 293,
-              "v": "eyesClosedTalk"
+              "word": 63,
+              "v": "nervous"
             }
           ],
           "talk": [
-            298,
-            326
+            56,
+            69
           ],
           "yaw": 0.0
         }
@@ -666,160 +278,314 @@
           {
             "u": 0.0,
             "pos": [
-              3.24,
+              2.64,
               4.6,
-              11.79
+              11.39
             ],
             "target": [
-              0.0,
+              -0.6,
               3.6,
-              1.8
+              1.4
             ]
           },
           {
             "u": 1.0,
             "pos": [
-              2.63,
+              2.03,
               4.6,
-              9.88
+              9.48
             ],
             "target": [
-              0.0,
+              -0.6,
               3.6,
-              1.8
+              1.4
             ]
           }
         ]
       }
     },
     {
-      "id": "shot_11",
-      "cue": 327,
+      "id": "shot5",
+      "cue": 75,
       "set": "kitchen",
-      "look": "FIRE_WARM",
+      "look": "NIGHT_EMBER",
       "actors": [
         {
-          "character": "nora",
+          "character": "greta",
           "pos": [
-            0.8,
-            1.0
+            -0.4,
+            1.4
+          ],
+          "clips": [
+            {
+              "clip": "rest",
+              "word": 75
+            }
+          ],
+          "faces": [
+            {
+              "word": 75,
+              "v": "nervous"
+            },
+            {
+              "word": 80,
+              "v": "worried"
+            }
+          ],
+          "yaw": 0.0
+        }
+      ],
+      "camera": {
+        "fov": 45.0,
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              -3.64,
+              4.6,
+              11.39
+            ],
+            "target": [
+              -0.4,
+              3.6,
+              1.4
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              -3.03,
+              4.6,
+              9.48
+            ],
+            "target": [
+              -0.4,
+              3.6,
+              1.4
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot6",
+      "cue": 87,
+      "set": "kitchen",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "greta",
+          "pos": [
+            -0.3,
+            1.4
+          ],
+          "to": [
+            0.2,
+            0.8
+          ],
+          "clips": [
+            {
+              "clip": "runLeaning",
+              "word": 87
+            },
+            {
+              "clip": "castForward",
+              "word": 95
+            }
+          ],
+          "faces": [
+            {
+              "word": 87,
+              "v": "grittedAngry"
+            },
+            {
+              "word": 92,
+              "v": "scream"
+            }
+          ],
+          "talk": [
+            88,
+            98
+          ],
+          "yaw": 0.0
+        }
+      ],
+      "camera": {
+        "fov": 45.0,
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              2.94,
+              4.6,
+              11.39
+            ],
+            "target": [
+              -0.3,
+              3.6,
+              1.4
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              2.33,
+              4.6,
+              9.48
+            ],
+            "target": [
+              -0.3,
+              3.6,
+              1.4
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot7",
+      "cue": 100,
+      "set": "kitchen",
+      "look": "NIGHT_EMBER",
+      "actors": [
+        {
+          "character": "pip",
+          "pos": [
+            0.4,
+            0.6
+          ],
+          "clips": [
+            {
+              "clip": "rest",
+              "word": 100
+            }
+          ],
+          "faces": [
+            {
+              "word": 100,
+              "v": "mouthSmall"
+            },
+            {
+              "word": 111,
+              "v": "nervous"
+            }
+          ],
+          "yaw": -74.1
+        },
+        {
+          "character": "greta",
+          "pos": [
+            -0.3,
+            0.8
+          ],
+          "clips": [
+            {
+              "clip": "reachForward",
+              "word": 100
+            }
+          ],
+          "faces": [
+            {
+              "word": 100,
+              "v": "hollowShock"
+            },
+            {
+              "word": 112,
+              "v": "dotSmile"
+            }
+          ],
+          "yaw": 105.9
+        }
+      ],
+      "camera": {
+        "fov": 45.0,
+        "keys": [
+          {
+            "u": 0.0,
+            "pos": [
+              -3.35,
+              4.6,
+              11.17
+            ],
+            "target": [
+              0.05,
+              3.6,
+              0.7
+            ]
+          },
+          {
+            "u": 1.0,
+            "pos": [
+              -2.73,
+              4.6,
+              9.27
+            ],
+            "target": [
+              0.05,
+              3.6,
+              0.7
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "shot8",
+      "cue": 116,
+      "set": "kitchen",
+      "look": "DAY_SUN",
+      "actors": [
+        {
+          "character": "greta",
+          "pos": [
+            -0.3,
+            0.8
           ],
           "clips": [
             {
               "clip": "presentPlate",
-              "word": 342
+              "word": 116
             }
           ],
           "faces": [
             {
-              "word": 327,
-              "v": "happyArcs"
-            }
-          ],
-          "talk": [
-            350,
-            360
-          ],
-          "yaw": -90.0
-        },
-        {
-          "character": "pip",
-          "pos": [
-            -0.8,
-            1.0
-          ],
-          "clips": [
+              "word": 116,
+              "v": "laugh"
+            },
             {
-              "clip": "handUpQuick",
-              "word": 351
-            }
-          ],
-          "faces": [
-            {
-              "word": 351,
+              "word": 125,
               "v": "dotSmile"
             }
           ],
-          "yaw": 90.0
-        }
-      ],
-      "camera": {
-        "fov": 45.0,
-        "keys": [
-          {
-            "u": 0.0,
-            "pos": [
-              -3.59,
-              4.6,
-              12.05
-            ],
-            "target": [
-              0.0,
-              3.6,
-              1.0
-            ]
-          },
-          {
-            "u": 1.0,
-            "pos": [
-              -2.97,
-              4.6,
-              10.15
-            ],
-            "target": [
-              0.0,
-              3.6,
-              1.0
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "id": "shot_12",
-      "cue": 361,
-      "set": "kitchen",
-      "look": "FIRE_WARM",
-      "actors": [
-        {
-          "character": "nora",
-          "pos": [
-            0.5,
-            1.2
+          "talk": [
+            120,
+            132
           ],
-          "clips": [
-            {
-              "clip": "reachForward",
-              "word": 369
-            }
-          ],
-          "faces": [
-            {
-              "word": 361,
-              "v": "bigHappy"
-            }
-          ],
-          "yaw": -90.0
+          "yaw": 98.1
         },
         {
           "character": "pip",
           "pos": [
-            -0.5,
-            1.2
+            0.4,
+            0.7
           ],
           "clips": [
             {
               "clip": "cheerLoop",
-              "word": 368
+              "word": 138
             }
           ],
           "faces": [
             {
-              "word": 361,
-              "v": "laugh"
+              "word": 128,
+              "v": "bigHappy"
+            },
+            {
+              "word": 141,
+              "v": "happyArcs"
             }
           ],
-          "yaw": 90.0
+          "yaw": -81.9
         }
       ],
       "camera": {
@@ -828,27 +594,27 @@
           {
             "u": 0.0,
             "pos": [
-              3.46,
+              3.45,
               4.6,
-              11.85
+              11.21
             ],
             "target": [
-              0.0,
+              0.05,
               3.6,
-              1.2
+              0.75
             ]
           },
           {
             "u": 1.0,
             "pos": [
-              2.84,
+              2.83,
               4.6,
-              9.95
+              9.3
             ],
             "target": [
-              0.0,
+              0.05,
               3.6,
-              1.2
+              0.75
             ]
           }
         ]
