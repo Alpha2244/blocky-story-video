@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -35,9 +36,21 @@ def _issue_number() -> int | None:
     return None
 
 
-def _issue_comments(issue: int, since_iso: str) -> list[dict]:
+def _json_stream(text: str) -> list:
+    """`gh api --paginate` prints one JSON array per page; join them all."""
+    dec, i, out, text = json.JSONDecoder(), 0, [], text.strip()
+    while i < len(text):
+        obj, j = dec.raw_decode(text, i)
+        out.extend(obj if isinstance(obj, list) else [obj])
+        i = j
+        while i < len(text) and text[i].isspace():
+            i += 1
+    return out
+
+
+def _issue_comments(issue: int, after_id: int) -> list[dict]:
     r = _gh("api", f"repos/{_repo()}/issues/{issue}/comments", "--paginate")
-    return [c for c in json.loads(r.stdout) if c.get("created_at", "") > since_iso]
+    return [c for c in _json_stream(r.stdout) if int(c.get("id", 0)) > after_id]
 
 
 def _repo() -> str:
@@ -48,50 +61,70 @@ def _repo() -> str:
     return json.loads(r.stdout)["nameWithOwner"]
 
 
-def is_approved(issue: int, since_iso: str) -> bool:
-    """True when a human (non-bot) comment says 'approve' after since_iso."""
-    for c in _issue_comments(issue, since_iso):
-        user = (c.get("user") or {}).get("type", "")
-        login = (c.get("user") or {}).get("login", "")
-        if user == "Bot" or login.endswith("[bot]"):
-            continue
-        if c.get("body", "").strip().lower() == "approve":
-            return True
-    return False
+APPROVE_RE = re.compile(r"^\W*(approve|approved|approve it|lgtm)\W*$", re.I)
 
 
-def wait_for_approval(issue: int, since_iso: str, timeout_s: int = 0) -> None:
+def _is_human(c: dict) -> bool:
+    user = c.get("user") or {}
+    return user.get("type") != "Bot" and not str(user.get("login", "")).endswith("[bot]")
+
+
+def is_approved(issue: int, after_id: int) -> bool:
+    """True when a human comment newer than the preview (by comment id) says 'approve'."""
+    return any(_is_human(c) and APPROVE_RE.match(c.get("body") or "") for c in _issue_comments(issue, after_id))
+
+
+def wait_for_approval(issue: int, after_id: int, timeout_s: int = 0) -> None:
     poll = int(os.environ.get("GATE_POLL_SECONDS", "20"))
-    deadline = time.time() + timeout_s if timeout_s > 0 else None
+    t0 = time.time()
+    deadline = t0 + timeout_s if timeout_s > 0 else None
+    last_beat = t0
     while True:
-        if is_approved(issue, since_iso):
-            print("[gate] approved", flush=True)
-            return
+        try:
+            if is_approved(issue, after_id):
+                print("[gate] approved", flush=True)
+                return
+            if time.time() - last_beat >= 300:  # heartbeat so the log shows the gate is alive
+                last_beat = time.time()
+                newer = [c for c in _issue_comments(issue, after_id) if _is_human(c)]
+                last = (newer[-1].get("body") or "")[:30] if newer else "-"
+                print(f"[gate] still waiting ({int((time.time() - t0) // 60)} min); {len(newer)} newer human comments, last: {last!r}", flush=True)
+        except (subprocess.CalledProcessError, ValueError) as e:  # a hiccup must not kill a long wait
+            print(f"[gate] poll error ({type(e).__name__}); retrying", flush=True)
         if deadline and time.time() > deadline:
             raise GateError("gate: approval timeout")
         time.sleep(poll)
 
 
-def post_preview(title: str, body: str) -> None:
+def post_preview(title: str, body: str) -> int | None:
+    """Post the preview comment; returns its id (later comments have bigger ids)."""
     issue = _issue_number()
     if not issue:
         print("[gate] no issue context; skipping preview comment", flush=True)
-        return
+        return None
     body = (body or "")[: 60000 - len(title) - 20]
-    _gh("issue", "comment", str(issue), "--repo", _repo(), "--body", f"## {title}\n\n{body}")
+    r = subprocess.run(["gh", "api", "-X", "POST", f"repos/{_repo()}/issues/{issue}/comments", "--input", "-"],
+                       input=json.dumps({"body": f"## {title}\n\n{body}"}), capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"could not post preview comment: {(r.stderr or r.stdout).strip()[:200]}")
     print(f"[gate] preview posted on issue #{issue}: {title}", flush=True)
+    try:
+        return int(json.loads(r.stdout)["id"])
+    except (ValueError, KeyError):
+        return None
 
 
 def run_gate(stage: str, title: str, body: str, timeout_s: int = 0) -> None:
     """Post a preview and block until a human replies 'approve' (or timeout)."""
-    post_preview(title, body)
+    cid = post_preview(title, body)
     issue = _issue_number()
     if not issue:
         print(f"[gate] {stage}: no issue context; auto-approving for local runs", flush=True)
         return
-    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    print(f"[gate] {stage}: waiting for a reply of 'approve' on issue #{issue}", flush=True)
-    wait_for_approval(issue, started, timeout_s)
+    if cid is None:
+        cid = max([int(c.get("id", 0)) for c in _issue_comments(issue, 0)] or [0])
+    print(f"[gate] {stage}: waiting for a reply of 'approve' on issue #{issue} (after comment {cid})", flush=True)
+    wait_for_approval(issue, cid, timeout_s)
 
 
 # ---------------------------------------------------------------------------
