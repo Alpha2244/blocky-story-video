@@ -1,39 +1,58 @@
 {
-  "greta": {
-    "skin": "#f2c5a0",
+  "mira": {
+    "skin": "#d28956",
     "hair": {
-      "style": "bun",
-      "color": "#8a5229"
+      "style": "ponytail",
+      "color": "#261914"
     },
     "outfit": {
       "torso": {
         "kind": "plain",
-        "color": "#e8ded1"
+        "color": "#6e7f52"
       },
       "sleeves": {
-        "color": "#c45c3d"
+        "color": "#52603c"
       },
       "legs": {
-        "color": "#4a3b32"
+        "color": "#3c342a"
       }
     }
   },
-  "pip": {
-    "skin": "#d8a878",
+  "duke": {
+    "skin": "#f0c7a2",
     "hair": {
-      "style": "spikyTop",
-      "color": "#3d271d"
+      "style": "sidePart",
+      "color": "#c49a45"
     },
     "outfit": {
       "torso": {
         "kind": "plain",
-        "color": "#546e4c"
+        "color": "#9b2335"
       },
       "sleeves": {
-        "color": "#546e4c"
+        "color": "#b83246"
       },
       "legs": {
-        "color": "#30402b"
+        "color": "#f2e3c6"
+      }
+    }
+  },
+  "farmer": {
+    "skin": "#ba7544",
+    "hair": {
+      "style": "bald",
+      "color": "#888888"
+    },
+    "outfit": {
+      "torso": {
+        "kind": "plain",
+        "color": "#4a3a2a"
+      },
+      "sleeves": {
+        "color": "#e2cfb4"
+      },
+      "legs": {
+        "color": "#2b2219"
       }
     }
   }
